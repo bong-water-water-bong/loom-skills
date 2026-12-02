@@ -374,7 +374,17 @@ def apply_dir(program_dir):
     files = {n: open(os.path.join(program_dir, n), encoding="utf-8", newline="").read()
              for n in sorted(os.listdir(program_dir)) if n.endswith(".loom")}
     if enabled():
-        owner = {k: n for n, t in files.items() for k in twins(t)}
+        # engine#3753-B: last-writer-wins hid a kernel defined in two files behind a message blaming the launcher.
+        owner, dup = {}, {}
+        for n, t in files.items():
+            for k in twins(t):
+                if k in owner and owner[k] != n:
+                    dup.setdefault(k, (owner[k], n))
+                owner[k] = n
+        if dup:
+            k, (f1, f2) = sorted(dup.items())[0]
+            raise ValueError(f"kernel @{k} is defined in both program/{f1} and program/{f2}: one build's output "
+                             f"is sitting next to another's (clear program/llm_kernels_*.loom and rebuild)")
         for n, t in files.items():
             if "target.decl @device" in t:
                 continue
