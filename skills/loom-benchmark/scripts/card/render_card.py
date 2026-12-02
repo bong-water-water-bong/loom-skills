@@ -628,6 +628,12 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
     """One GPU's performance table, methodology and footnotes (appended to L). ctx: the tokens per request that GPU serves."""
     kind = facts["kind"]
     view = gpu_view(info, g)
+    # no-sessions guard (1bit-MONSTER)
+    # No perf sessions: gate-only evidence. A table of dashes plus "Measured on AMD DevLab Dispatch … (devlab-perf
+    # jobs)" claims a measurement provenance the card does not have, so say what is true instead.
+    if not ((view.get("performance") or {}).get("sessions")):
+        L += ["", gpu_line(info, g)]
+        return
     sources, perf = info["sources"], view.get("performance") or {"baseline": {"name": "llama.cpp", "version": None, "args": None}, "sessions": []}
     base, sessions = perf["baseline"], perf["sessions"]
     bname = base["name"]
