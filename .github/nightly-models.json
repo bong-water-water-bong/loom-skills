@@ -1,5 +1,5 @@
 {
- "_comment": "Published loom-fun cards the nightly gates run on (.github/workflows/nightly-gates.yml). memory_bytes is the card's own loom-serve --memory_bytes (nightly_gates.sh prefers the value in the card's README, so a republished card that changes it still serves); kit is the reference example whose chat_probe the gates need (LOOM_KIT), or null for the starter's; llamacpp is the lemonade-sdk/llamacpp-rocm release the card was measured against (b1355 letterboxes Gemma 4 images: gemma4 needs b1368 or newer). features is what the card's model.json and llm_config.json declare.",
+ "_comment": "Published loom-fun cards the nightly gates run on (.github/workflows/nightly-gates.yml). memory_bytes is the card's own loom-serve --memory_bytes (nightly_gates.sh prefers the value in the card's README, so a republished card that changes it still serves); kit is the reference example whose chat_probe the gates need (LOOM_KIT), or null for the starter's; llamacpp is the lemonade-sdk/llamacpp-rocm release the card was measured against (b1355 letterboxes Gemma 4 images: gemma4 needs b1368 or newer). features is what the card's model.json and llm_config.json declare.  1bit-MONSTER/**-loom entries: our own cards, measured on strixhalo at 85 W (development numbers; their perf rows are empty until a DevLab or 123 W run), llamacpp b1395 = the ROCm build picked there. Excluded: lfm3-1.7b-loom (no build.py memory budget recorded, its build.log is empty) and qwen3.8-27b-loom (a duplicate created by a workdir-name fallback; Qwen3.8-27B-GGUF-loom is the validated card).",
  "models": [
   {
    "repo": "loom-fun/bartowski-Qwen3.8-27B-loom",
@@ -586,6 +586,247 @@
    "kit": "deepseek2",
    "llamacpp": "b1386",
    "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/gemma-3-4b-it-loom",
+   "slug": "gemma-3-4b-it",
+   "memory_bytes": 34000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/lfm2.5-24b-a2b-loom",
+   "slug": "lfm2.5-24b-a2b",
+   "memory_bytes": 25000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/lfm3-vl-2b-loom",
+   "slug": "lfm3-vl-2b",
+   "memory_bytes": 9000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/minicpm-o-2.6-vision-loom",
+   "slug": "minicpm-o-2.6-vision",
+   "memory_bytes": 15000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/minicpm-o-4.5-vision-loom",
+   "slug": "minicpm-o-4.5-vision",
+   "memory_bytes": 25000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/minicpm-v-4-loom",
+   "slug": "minicpm-v-4",
+   "memory_bytes": 10000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/minicpm-v-4.5-loom",
+   "slug": "minicpm-v-4.5",
+   "memory_bytes": 25000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/minicpm4-8b-loom",
+   "slug": "minicpm4-8b",
+   "memory_bytes": 12000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/ornith-1.5-9b-loom",
+   "slug": "ornith-1.5-9b",
+   "memory_bytes": 24000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision",
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/playable1-loom",
+   "slug": "playable1",
+   "memory_bytes": 15000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/q35-upstream-loom",
+   "slug": "q35-upstream",
+   "memory_bytes": 50000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision",
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/Qwen3.8-27B-GGUF-loom",
+   "slug": "qwen3.8-27b-gguf",
+   "memory_bytes": 49000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen2.5-coder-32b-instruct-loom",
+   "slug": "qwen2.5-coder-32b-instruct",
+   "memory_bytes": 65000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/qwen2.5-omni-3b-loom",
+   "slug": "qwen2.5-omni-3b",
+   "memory_bytes": 10000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/qwen2.5-omni-7b-loom",
+   "slug": "qwen2.5-omni-7b",
+   "memory_bytes": 15000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": []
+  },
+  {
+   "repo": "1bit-MONSTER/qwen2.5-vl-3b-instruct-loom",
+   "slug": "qwen2.5-vl-3b-instruct",
+   "memory_bytes": 14000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3-vl-4b-instruct-loom",
+   "slug": "qwen3-vl-4b-instruct",
+   "memory_bytes": 43000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3-vl-8b-instruct-loom",
+   "slug": "qwen3-vl-8b-instruct",
+   "memory_bytes": 43000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-27b-loom",
+   "slug": "qwen3.5-27b",
+   "memory_bytes": 56000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-35b-a3b-loom",
+   "slug": "qwen3.5-35b-a3b",
+   "memory_bytes": 49000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-35b-a3b-mtp-loom",
+   "slug": "qwen3.5-35b-a3b-mtp",
+   "memory_bytes": 42000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-4b-loom",
+   "slug": "qwen3.5-4b",
+   "memory_bytes": 29000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision",
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-4b-mtp-loom",
+   "slug": "qwen3.5-4b-mtp",
+   "memory_bytes": 21000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision",
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.5-9b-loom",
+   "slug": "qwen3.5-9b",
+   "memory_bytes": 33000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "vision",
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.6-27b-loom",
+   "slug": "qwen3.6-27b",
+   "memory_bytes": 43000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
+  },
+  {
+   "repo": "1bit-MONSTER/qwen3.6-27b-mtp-loom",
+   "slug": "qwen3.6-27b-mtp",
+   "memory_bytes": 43000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "draft"
+   ]
   }
  ]
 }
