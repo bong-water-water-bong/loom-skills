@@ -189,6 +189,15 @@ def program_scratch(path, tokens, spans):
 
 pkg = os.path.abspath(a.package)
 os.makedirs(os.path.join(pkg, "program"), exist_ok=True)
+# engine#3753-A: this build regenerates every program below, and split_library.py re-creates program/llm_kernels_N.loom
+# at the end. Anything an earlier build left behind sits next to the fresh (unsplit) llm.loom and makes
+# dual_target.apply_dir see one kernel defined twice — a rebuild that has to be cleaned by hand, as root, or it fails.
+for _stale in sorted(glob.glob(os.path.join(pkg, "program", "llm_kernels_*.loom"))):
+    try:
+        os.remove(_stale)
+    except OSError as _e:
+        sys.exit(f"build.py: cannot remove {_stale} left by an earlier build ({_e}): this build runs as "
+                 f"{os.geteuid()}; remove program/llm_kernels_*.loom and retry")
 os.makedirs(os.path.join(pkg, "parameter"), exist_ok=True)
 
 # 1. Kernel library + command program (first: its scratch counts in the memory budget below).
