@@ -4864,7 +4864,10 @@ def topk_merge():
           %won_more = scalar.andi %won, %more : i1
           %go = scalar.andi %won_more, %own : i1
           %nv, %ni = scf.if %go -> (f32, i32) {{
-            %at_raw = index.add %list0, %nh : index
+            // h < nh < k <= 64 here: bounding the loop-carried term lets hrx-loom 0.2.0 prove the workgroup load offset (AMDGPU/034)
+            %h_in = index.assume %h [range(%h, 0, 62)] : index
+            %list1 = index.add %list0, %c1 : index
+            %at_raw = index.add %list1, %h_in : index
             %at = index.assume %at_raw [range(%at_raw, 0, {S * 64 - 1})] : index
             %lv = view.load %list_v[%at] : view<{S * 64}xf32> -> f32
             %li = view.load %list_i[%at] : view<{S * 64}xi32> -> i32
