@@ -1,7 +1,7 @@
 """Builds a loom-serve package for a dense GGUF LLM from its LLM_CONFIG json.
 
 usage: python build.py CONFIG.json PACKAGE_DIR --tokenizer TOKENIZER.json
-           [--context N] [--pool N] [--memory-gib auto] [--prefill 1024] [--rows 4] [--max-tokens 4096] [--model-id ID]
+           [--context N] [--pool N] [--memory-gib auto] [--prefill 1024] [--rows 4] [--max-tokens 65536] [--model-id ID]
 
 --context defaults to the model's native context (cfg context_length, up to the kernels' 262144) and
 --pool (KV positions shared by all rows) to context + max(64k, context/4), both reduced to fit --memory-gib.
@@ -48,7 +48,10 @@ ap.add_argument("--prefill-device", action="append", default=[], metavar="DEVICE
                 help="--prefill-r9700 for any registry device (repeat): a preset `<preset><device preset suffix>` with prefill_capacity N "
                      "(default: cfg['prefill_capacity_device'] {device: N}); --prefill-r9700 N is --prefill-device radeon-r9700=N")
 ap.add_argument("--rows", type=int, default=4, help="initial resident rows (grows on demand); c4 benchmarks need >= 4")
-ap.add_argument("--max-tokens", type=int, default=4096, help="default completion length when a request sets none")
+ap.add_argument("--max-tokens", type=int, default=65536, help="default completion length when a request sets none. "
+                "65536 is what loom-fun's published packages carry: 4096 cost about 14 %% of decode at 32k context "
+                "(engine#3750). A preset that cannot hold it and a prompt writes less (catalog.preset_max_tokens): "
+                "loom-serve refuses a request whose prompt plus max_tokens exceeds the preset's context")
 ap.add_argument("--temperature", type=float, default=0.0, help="default sampling temperature when a request sets none (0 = greedy)")
 ap.add_argument("--top-p", type=float, default=1.0, help="default top_p when a request sets none")
 ap.add_argument("--top-k", type=int, default=0, help="default top_k when a request sets none (0 = up to 64 candidates)")
@@ -982,7 +985,7 @@ card = {
         "tokenizers": {"text": "tokenizer.json"}}}}},
     "presets": {"chat": {"service": "chat", "variant": "gguf", "programs": "source", "execution": {
         "rows": a.rows, "context_capacity": a.context,
-        "prefill_capacity": a.prefill, "max_tokens": a.max_tokens}}},
+        "prefill_capacity": a.prefill, "max_tokens": catalog.preset_max_tokens(a.max_tokens, a.context)}}},
 }
 if DRAFT:
     ex = card["presets"]["chat"]["execution"]
