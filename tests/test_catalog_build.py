@@ -65,7 +65,10 @@ class CatalogBuild(unittest.TestCase):
         # llm_config.json rides as prepare.loom's data so loom-fetch delivers it (as build.py does for kit packages)
         self.assertEqual(m["programs"]["source"]["inputs"][0]["data"], ["program/weights.loom", "llm_config.json"])
         ex = m["presets"]["mtp"]["execution"]
-        self.assertEqual((ex["context_capacity"], ex["draft_depth"], ex["max_tokens"]), (65536, 3, 4096))
+        # max_tokens: 65536 since engine#3750, as far as the context holds it and a prompt (this catalog's context is
+        # 65536, so the preset writes 61440: loom-serve refuses a request whose prompt plus max_tokens exceeds the context)
+        self.assertEqual((ex["context_capacity"], ex["draft_depth"], ex["max_tokens"]), (65536, 3, 61440))
+        self.assertEqual(json.loads((pkg / "model_target.json").read_text())["presets"]["chat"]["execution"]["max_tokens"], 61440)
         names = [e["path"] for e in m["variants"]["tm"]["services"]["chat"]["parameters"]["model"]["files"]]
         self.assertEqual(names, ["parameter/q-1-of-2.gguf", "parameter/q-2-of-2.gguf"])   # their own names, in order
         self.assertTrue((pkg / "parameter/mtp.gguf").is_symlink())
@@ -94,6 +97,19 @@ class CatalogBuild(unittest.TestCase):
         _, r = self.build({"over_cap": True}, "--draft", "none", **cap)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("explicit per-model budget above the default cap", r.stdout)
+
+
+    def test_max_tokens_is_65536_where_the_context_holds_it(self):   # engine#3750: 4096 cost ~14 % of decode at 32k
+        pkg, r = self.build({"over_cap": True}, "--context", "262144", "--draft", "none")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        ex = json.loads((pkg / "model.json").read_text())["presets"]["chat"]["execution"]
+        self.assertEqual((ex["context_capacity"], ex["max_tokens"]), (262144, 65536))
+        self.assertNotIn("cannot hold a", r.stdout)   # no clamp: the context holds the default and a prompt
+        # a context that cannot hold it and a prompt keeps as much as it can (loom-serve refuses prompt + max_tokens > context)
+        pkg, r = self.build({"over_cap": True}, "--context", "32768", "--draft", "none")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(json.loads((pkg / "model.json").read_text())["presets"]["chat"]["execution"]["max_tokens"], 28672)
+        self.assertIn("cannot hold a", r.stdout)
 
 
 if __name__ == "__main__":
