@@ -451,10 +451,17 @@ def cmd_build(a):
     upstream = None
     if a.upstream == "probe":
         ckpt = package_facts(pkg)["checkpoint"]
-        legacy = "call_format" not in (pkg["cfg"].get("chat") or {})   # its chat block says nothing about tools: read the GGUF's template
-        url = f"{HF}/{ckpt['repo']}/resolve/{ckpt.get('revision') or 'main'}/{ckpt['file']}" if legacy else None
-        upstream = upstream_facts(ckpt["repo"], pkg["cfg"].get("model_id"), url)
+        if not ckpt.get("repo"):   # a package with no origin says which checkpoint file it holds, not which repo: nothing
+            print("--upstream probe: the package records no checkpoint origin (model.json has no @origin, llm_config.json "
+                  "no origin): upstream features are not determined (card_lib.upstream_facts needs the repo)", file=sys.stderr)
+        else:
+            legacy = "call_format" not in (pkg["cfg"].get("chat") or {})   # its chat block says nothing about tools: read the GGUF's template
+            url = f"{HF}/{ckpt['repo']}/resolve/{ckpt.get('revision') or 'main'}/{ckpt['file']}" if legacy else None
+            upstream = upstream_facts(ckpt["repo"], pkg["cfg"].get("model_id"), url)
     facts = package_facts(pkg, upstream)
+    if facts["checkpoint"].get("derived"):   # model.json as the starter's build.py writes it: file, no origin
+        print(f"note: model.json records no checkpoint @origin: the card names `{facts['checkpoint']['file']}` and no "
+              f"repo (card_lib.checkpoint_from_config; the Quick start does not need one)", file=sys.stderr)
     card, versions = {}, {}
     G = {}   # gpu -> {"baseline", "sessions", "gates", "baselines", "roofline", "meta"}: everything one GPU measured
 
@@ -1300,7 +1307,10 @@ def skills_checkout(path):
 
 
 def cached_gguf(ck):
-    """The checkpoint model.json.lock pins, in the Hugging Face cache, or None."""
+    """The checkpoint model.json.lock pins, in the Hugging Face cache, or None (a derived checkpoint, which records no
+    repo: the caller passes --gguf)."""
+    if not ck.get("repo") or not ck.get("revision"):
+        return None
     hub = os.path.join(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub")
     p = os.path.join(hub, "models--" + ck["repo"].replace("/", "--"), "snapshots", ck["revision"] or "", ck["file"])
     return p if ck.get("revision") and os.path.exists(p) else None
