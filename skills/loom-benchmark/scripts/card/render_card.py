@@ -551,6 +551,9 @@ def gpu_line(info, g):
         return f"{GPUS[g]['name']} ({gpu_arch(g)}): not a target of this package, not measured: {dev['reason']}"
     if not has_runner(g):   # no DevLab runner is registered for the device: it cannot be measured, so the card does not claim to serve it
         return f"{GPUS[g]['name']} ({gpu_arch(g)}): not measured (no runner for this GPU yet)."
+    if dev.get("gates"):   # gate-only evidence: nothing was ever measured here, so the card must not read as a pending re-measurement
+        return (f"{GPUS[g]['name']} ({gpu_arch(g)}): no performance has been measured on this device. "
+                f"The correctness gates below were run; there are no throughput numbers.")
     return f"{GPUS[g]['name']} ({gpu_arch(g)}): the results for this package are not yet re-measured."
 
 
@@ -604,14 +607,21 @@ def chat_request(model, feats):
 
 
 
-def quickstart_flag_notes(fetch, serve):
-    """Explain only the flags present in this GPU's emitted commands."""
+def _has_sessions(info, g):
+    """Whether this GPU's card records any performance session (the flag note must not imply measurements that do not exist)."""
+    return bool((((info.get("devices") or {}).get(g) or {}).get("performance") or {}).get("sessions"))
+
+
+def quickstart_flag_notes(fetch, serve, measured=True):
+    """Explain only the flags present in this GPU's emitted commands. measured=False (no performance sessions on this
+    GPU): never claim "the card's performance measurements use this setting" on a card that has no measurements."""
     args = shlex.split(fetch) + shlex.split(serve)
     notes = []
     if "--materialize=copy" in args:
         notes.append("`--materialize=copy` puts copies of the fetched package files in the output directory.")
     if any(a.startswith("--device=") and "completion_spin_ns=4294967295" in a for a in args):
-        notes.append("`completion_spin_ns=4294967295` enables active waiting for GPU completions (uses CPU while GPU work is in flight); the card's performance measurements use this setting.")
+        notes.append("`completion_spin_ns=4294967295` enables active waiting for GPU completions (uses CPU while GPU work is in flight)"
+                     + ("; the card's performance measurements use this setting." if measured else "."))
     if "--pool_backing=fixed" in args:
         notes.append("`--pool_backing=fixed` commits the preset's memory pool up front instead of growing elastic backing.")
     if any(a.startswith("--memory_bytes=") for a in args):
@@ -766,6 +776,14 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
            if xsj else
            f"- Measured on {device_text(psrc['device'])}, a named machine (this GPU has no DevLab runner); both engines ran on it."
            if machine else f"- Measured on AMD DevLab Dispatch {GPUS[g]['runner']} runners (`devlab-perf` jobs); runners differ between sessions.")]
+    # The box is shared. A row taken beside another lane is a floor, not a quiet-machine number -- say which.
+    ld = ((sessions[primary].get("load") if primary is not None else None) or {})
+    if ld.get("cores"):
+        busy = max(ld.get("start") or 0, ld.get("end") or 0) > max(2, ld["cores"] / 8)
+        L.append(f"- Box load: load average {ld.get('start')} at the start and {ld.get('end')} at the end of the "
+                 f"session, on {ld['cores']} cores" + ("; other lanes were working, so these rows are a floor rather "
+                                           "than a quiet-machine number." if busy else
+                                           "; the box was effectively idle."))
     if bname == "llama.cpp":
         L.append("- Margin vs best llama.cpp: (Loom / max(ROCm, Vulkan) - 1) × 100 %, using the available measured "
                  "tokens/s for each row on this GPU. With only one valid backend, that backend is used; with neither, "
@@ -928,7 +946,8 @@ def render(d):
     request = chat_request(load_package(d)["model"], feats) if kind == "chat" else []
     if len(serving) == 1:
         L += ["## Quick start", "", "```bash", *install, fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare), "```", ""]
-        L += quickstart_flag_notes(fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare)) + [""]
+        L += quickstart_flag_notes(fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare),
+                                             measured=_has_sessions(info, serving[0])) + [""]
         if stock_line(serving[0]):
             L += [stock_line(serving[0]), ""]
     else:   # one collapsed block per GPU, each self-contained: install, fetch with that GPU's preset, serve with that GPU's flags
@@ -936,7 +955,8 @@ def render(d):
         for g in serving:
             L += ["<details>", f"<summary>{html.escape(gpu_label(g), quote=False)}</summary>", "",
                   "```bash", *install, fetch_for(g), serve_command(info, facts, feats, g, output, bare), "```", ""]
-            L += quickstart_flag_notes(fetch_for(g), serve_command(info, facts, feats, g, output, bare)) + [""]
+            L += quickstart_flag_notes(fetch_for(g), serve_command(info, facts, feats, g, output, bare),
+                                            measured=_has_sessions(info, g)) + [""]
             for line in (served_context_line(g, True), stock_line(g)):   # GPU-specific startup notes precede the request example
                 if line:
                     L += [line, ""]

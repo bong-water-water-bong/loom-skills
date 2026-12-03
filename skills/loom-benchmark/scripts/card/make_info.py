@@ -1083,8 +1083,17 @@ def cmd_perf(a):
         if not pw["engines"]:
             sys.exit(f"--power-evidence {a.power_evidence}: no per-engine power samples (power_steps.py output of the job)")
         src.update(power_mode=a.power_mode, power=pw)
+    # The box is shared: record what it was doing while the row was taken. Max over the rows (the busiest moment)
+    # rather than the mean, because the honest direction is to over-report contention, not to average it away.
+    loads = [(r.get("load1_start"), r.get("load1_end"), r.get("cores")) for r in loom_rows + llama_rows + c4_rows
+             if r.get("load1_start") is not None]
     session = {"date": date, "source": src, "runs": runs, "aggregate": "median", "metrics": metrics,
                "programs_sha256": psha}
+    if loads:
+        ends = [e for s, e, c in loads if e is not None] or [s for s, e, c in loads if s is not None]
+        session["load"] = {"cores": max((c or 0) for s, e, c in loads),
+                           "start": max(s for s, e, c in loads if s is not None),
+                           "end": max(ends)}
     if not extra:
         session["commands"] = commands
     over = refused_tokens(loom_rows, a.package, set(ls))

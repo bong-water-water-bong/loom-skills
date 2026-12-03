@@ -827,6 +827,16 @@
    "features": [
     "draft"
    ]
+  },
+  {
+   "repo": "1bit-MONSTER/Flint-v1.1-GGUF-loom",
+   "slug": "flint-v1.1",
+   "memory_bytes": 61000000000,
+   "kit": null,
+   "llamacpp": "b1395",
+   "features": [
+    "thinking-toggle"
+   ]
   }
  ]
 }
