@@ -22,11 +22,35 @@ import os
 import subprocess
 import sys
 
-# The SDK the kit's programs need: written to llm_config.json "sdk" (the schema of loom-setup/scripts/sdk_pin.py). 0.2.0 is on PyPI
-# (a pre-release such as 0.2.0rc1 was a GitHub release instead): the wheel is pinned by sha256 and the commit is the v0.2.0 tag of ROCm/hrx-system.
-SDK_PIN = {"hrx_loom": "0.2.0", "source": "pypi",
-           "wheel_sha256": "5148f9e3a264af400ec4bae38bd7b06bf551d28cc33b7a61d67f7bcefa590438",
-           "hrx_system_sha": "0cd370f2baaa0cfef47cc23007f1a109906f8a52"}
+# The SDK the kit's programs need: written to llm_config.json "sdk" (the schema of loom-setup/scripts/sdk_pin.py).
+# 0.3.0 is the release that qualifies on gfx1151 (the wheel is pinned by sha256 and the commit is the hrx-system
+# release the wheel was built from). This is a REQUIREMENT, not a description: build.py's verify_sdk() refuses to
+# stamp it onto a package built in an environment that does not match, because a card naming the wrong release
+# sends a reader to install something these programs were never tested on (engine#3749).
+SDK_PIN = {"hrx_loom": "0.3.0", "source": "pypi",
+           "wheel_sha256": "6252bb0df262351175bdb2c4aaca22ffa63d80d791659aa4d2fa5c92a0af426f",
+           "hrx_system_sha": "e2c41a720363911c04606ce0f4417e2d55630352"}
+
+def verify_sdk(stamp=None):
+    """Return the install record when the environment satisfies SDK_PIN; raise when it does not.
+
+    A package that names an SDK it was not built with is worse than a package that names none: the card
+    tells a reader which release to install, and the engine's sdk_pin.matches() trusts that name. Writing
+    SDK_PIN unconditionally (engine#3749) shipped 28 cards claiming 0.2.0 from a 0.3.0 venv.
+    """
+    ident = stamp if stamp is not None else hrx_loom_identity()
+    have = ident.get("hrx_loom") if isinstance(ident, dict) else None
+    want = SDK_PIN["hrx_loom"]
+    if have is None:
+        print(f"warning: the installed hrx-loom could not be read; the package will declare the pinned "
+              f"{want} (set LOOM_ROOT or VENV so the build can verify it)", file=sys.stderr)
+        return None
+    if have != want:
+        raise SystemExit(
+            f"hrx-loom {have} is installed, but this kit's programs are pinned to {want}: refusing to write a "
+            f"sdk block that names a release these programs were not built on (engine#3749). Rebuild with "
+            f"{want} installed, or update SDK_PIN in kit_source.py with the new wheel's sha256.")
+    return ident
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_REL = os.path.join("skills", "loom-port-llm")

@@ -1030,8 +1030,9 @@ bench["model_id"] = card["model"]["id"]
 bench["draft"] = DRAFT
 # What generated the programs (kit_source.py): the loom-skills commit of this kit and the Loom SDK. The model card
 # shows them; a kit made by apply_example.sh carries the commit in KIT_SOURCE.
-from kit_source import SDK_PIN, generator_stamp  # noqa: E402
+from kit_source import SDK_PIN, generator_stamp, verify_sdk  # noqa: E402
 bench["generator"] = generator_stamp()
+verify_sdk()   # the environment must satisfy the pin before the package names it (engine#3749)
 bench["sdk"] = dict(SDK_PIN)   # the SDK these programs need (loom-setup/scripts/sdk_pin.py reads it; a pin-less package means 0.1.0)
 if RESOLVED["dirty"]:   # registered choices the caller set in the environment: not reproducible from the knowledge base
     bench["generator"]["dirty_choices"] = RESOLVED["dirty"]
