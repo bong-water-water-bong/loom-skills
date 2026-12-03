@@ -748,7 +748,11 @@ def chat_variants(text):
 
 
 B = lambda v: "true" if v else "false"
-CALL_FORMATS = {"none": 0, "hermes": 1, "qwen_xml": 2, "glm": 3, "pythonic": 4, "json": 5}   # none: chat-only (patch_no_tools); json: patch_json_chat
+CALL_FORMATS = {"none": 0, "hermes": 1, "qwen_xml": 2, "glm": 3, "pythonic": 4, "json": 5, "minicpm": 6}
+#   none: chat-only (patch_no_tools); json: patch_json_chat
+#   minicpm: Hermes' JSON call in the model family's own tags (chat.calls_open / calls_close: MiniCPM and Playable
+#   <function-call>, MiniCPM-o <response>), one tagged block per call and no list wrapper around several calls
+#   (engine#3747).
 # A chat format the generic control functions can't express (Glimmer's ATEM channels, Gemma 4): the kit
 # ships chat/<call_format>.loom, whose public chat functions replace the generic ones (renamed
 # @generic_<fn>, still callable), and optionally chat/<call_format>_rodata.json with its string constants.
