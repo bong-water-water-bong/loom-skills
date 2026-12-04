@@ -2,7 +2,9 @@
 
 usage: find_drafter.py CFG.json TARGET_REPO [--download] [--repo ORG/NAME[:FILE]]
 Prints DRAFTER_RESULT {"gguf": path | null, "repo": ..., "file": ..., "reason": ...} and, with --download, records
-cfg["drafter"] = {"gguf", "repo", "file"} in CFG.json.
+cfg["drafter"] = {"gguf", "repo", "file", "kind", "block_size"} in CFG.json (kind is the drafting METHOD build.py
+reads through llm_config.json's "draft": "dflash", for either DFlash variant — gen_dflash.py reads the variant from the
+file itself; DRAFTER_RESULT's "kind" still names dflash2).
 
 Candidates are HF repos named after the target's base model with "DFlash" in the name and GGUF files (z-lab, the
 DFlash authors, first; then by downloads). A candidate is accepted only when its header (HTTP range read; nothing
@@ -345,7 +347,13 @@ def main():
                 requantize(result["gguf"], out + ".tmp")
                 os.replace(out + ".tmp", out)
             result["gguf"] = out
-        cfg["drafter"] = {"gguf": result["gguf"], "repo": result["repo"], "file": result["file"]}
+        # The resolved kind travels with the file: build.py picks the drafting method from cfg["drafter"]["kind"] and,
+        # without it, falls back to the GGUF's own MTP block — so a model that has one was served kind "mtp" although
+        # the drafter found here is a DFlash one (engine#3752). The recorded value is build.py's METHOD name: "dflash"
+        # for both DFlash variants, since gen_dflash.py reads the variant (dflash2's conv projections) from the file's
+        # own header, and nothing downstream knows "dflash2" (DRAFTER_RESULT still reports it).
+        cfg["drafter"] = {"gguf": result["gguf"], "repo": result["repo"], "file": result["file"], "kind": "dflash",
+                          "block_size": result["block_size"]}
         json.dump(cfg, open(a.cfg, "w"), indent=1)
     assistant, why = find_assistant(cfg, a.target_repo, api, a.download, tried)
     if assistant and a.download:
