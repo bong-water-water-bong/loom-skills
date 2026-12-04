@@ -32,8 +32,10 @@ waitflag=()   # LOOM_ACTIVE_WAIT=0: SDK 0.2 default-waits actively, so parking h
 if [ "${LOOM_ACTIVE_WAIT:-1}" = 0 ] && "$bin/loom-serve" --help 2>&1 | grep -q -- '--wait_mode'; then waitflag=(--wait_mode=blocking); fi
 state=${LOOM_SERVE_STATE:-$HOME/.cache/loom-serve}; mkdir -p "$state"   # NAME.pid / NAME.log / NAME.port live here
 # Listening sockets on $port: `ss` on Linux, `netstat -ano` (last column = Windows PID) elsewhere.
-listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
-owns_port() { if command -v ss >/dev/null; then listeners | grep -q "pid=$1,"; else listeners | grep -q " $(cat /proc/$1/winpid 2>/dev/null || echo $1)\$"; fi; }
+# Linux without ss (the 1bit OS appliance ships netstat only): netstat -ltnp, whose program column is "PID/name";
+# the old fallback was the Windows form (netstat -ano ... LISTENING), so owns_port never matched and every start failed.
+listeners() { if command -v ss >/dev/null; then ss -ltnp 2>/dev/null | grep ":$port "; elif [ "$(uname -s)" = Linux ]; then netstat -ltnp 2>/dev/null | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
+owns_port() { if [ "$(uname -s)" = Linux ]; then listeners | grep -qE "(pid=$1,| $1/)"; else listeners | grep -q " $(cat /proc/$1/winpid 2>/dev/null || echo $1)\$"; fi; }
 if listeners >/dev/null; then echo "port $port busy:"; listeners; exit 1; fi
 # A package may declare how it must be served (llm_config.json "serve": {"args": [...], "committed_bytes": N}): e.g.
 # --pool_backing=fixed, which takes no --memory_bytes (it sizes its pools itself); memcheck then checks committed_bytes.
