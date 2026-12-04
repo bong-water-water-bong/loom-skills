@@ -218,12 +218,21 @@ if arch == "gemma3":
         cfg["logit_softcap"] = A("final_logit_softcapping")
     cfg["extra_eos_ids"] = sorted((set(cfg["extra_eos_ids"]) | {tokens.index("<end_of_turn>")} if "<end_of_turn>" in tokens
                                    else set(cfg["extra_eos_ids"])) - {eos})
-    # Not in the starter's attention: the 27B's query scale 1/sqrt(hidden/heads) instead of 1/sqrt(head_dim), and the
-    # 4B-27B global layers' linear RoPE scaling (rope.scaling.factor 8).
-    if BLOCKS == 62 or (A("rope.scaling.type") or "none") != "none":
-        print(f"WARNING: unsupported gemma3 variant: query scale 1/sqrt({H // heads}) (27B) or RoPE scaling "
-              f"{A('rope.scaling.type')} x{A('rope.scaling.factor')}: the starter scales queries by 1/sqrt(head_dim) and "
-              "does not scale RoPE (agent port)")
+    # The 4B-27B global layers' linear RoPE scaling (rope.scaling.type linear, factor 8; llama.cpp freq_scale = 1/factor on
+    # the global layers, the sliding ones unscaled): every rotary pair's frequency divided by the factor, i.e. uniform
+    # rope_freq_factors, which gen_llm applies to the global layers only (g_qk_rope_store_swa takes none). Without it the
+    # global layers rotated 8x too fast: the published gemma-3-4b card diverged from llama.cpp from token 1 (engine#3755).
+    _st, _sf = (A("rope.scaling.type") or "none"), float(A("rope.scaling.factor") or 1.0)
+    if _st == "linear" and _sf != 1.0:
+        assert not cfg.get("rope_freq_factors"), "gemma3: rope_freqs and linear scaling together are not modelled"
+        cfg["rope_freq_factors"] = [_sf] * ((cfg.get("rope_dims") or cfg["head_dim"]) // 2)
+        print(f"rope scaling: linear x{_sf} on the global layers (uniform rope_freq_factors; sliding layers unscaled)")
+    elif _st not in ("none", "linear"):
+        print(f"WARNING: unsupported gemma3 RoPE scaling {_st} x{_sf}: not applied (agent port)")
+    # Not in the starter's attention: the 27B's query scale 1/sqrt(hidden/heads) instead of 1/sqrt(head_dim).
+    if BLOCKS == 62:
+        print(f"WARNING: unsupported gemma3 variant: query scale 1/sqrt({H // heads}) (27B): the starter scales queries by "
+              "1/sqrt(head_dim) (agent port)")
 # Attention output gate activations llama.cpp hard-codes per architecture (default sigmoid): laguna's is softplus.
 GATE_ACT = {"laguna": "softplus"}
 if arch in GATE_ACT and cfg["attn_gate"]:
