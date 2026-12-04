@@ -547,9 +547,34 @@ def main():
             choice = (kind, depth, r["decode_tps"], r.get("occ_min", 2))
             ctx_max = ctx
             break
+    # engine#3729, opt-in (TUNE_PRESETS=1): a workload whose own row is clearly faster at another depth of the chosen kind
+    # (code: tool/code requests; long: the decode after the long document) gets that depth as a named preset, after the
+    # same exactness and concurrency checks the choice passed. Default off: one preset, as before.
+    wl_presets = {}
+    if os.environ.get("TUNE_PRESETS", "0") == "1" and choice[0] != "none":
+        chosen = next((r for r in table if r["kind"] == choice[0] and r["depth"] == choice[1] and r.get("ctx_max", 0) == ctx_max), None)
+        for wl in ("code", "long"):
+            if not chosen or wl not in chosen.get("rows", {}):
+                continue
+            cands = [r for r in table if r["kind"] == choice[0] and r.get("ctx_max", 0) == ctx_max and r["depth"] != choice[1]
+                     and wl in r.get("rows", {}) and r["rows"][wl] >= MIN_GAIN * chosen["rows"][wl]]
+            for r in sorted(cands, key=lambda r: -r["rows"][wl]):
+                pkg = os.path.join(work, f"pkg_tune_{r['kind']}" + ("_ctx" if ctx_max else "_u" if r.get("occ_min") == 0 else ""))
+                try:
+                    ok = exact(pkg, r["depth"], pkg, cand_mem[r["kind"]]) and concurrent_ok(f"http://127.0.0.1:{port}", model_id, chats[r["kind"]])[0]
+                except Exception as e:  # noqa: BLE001
+                    ok = False; print(f"tune: preset {wl} depth {r['depth']}: {e}", file=sys.stderr)
+                subprocess.run(bash_script(os.path.join(SETUP, "stop.sh"), "tune"), env=env, capture_output=True)
+                print("tune:", json.dumps({"preset": wl, "depth": r["depth"], wl: r["rows"][wl], "chosen": chosen["rows"][wl], "ok": ok}), flush=True)
+                if ok:
+                    wl_presets[wl] = r["depth"]; break
     cfg = json.load(open(cfg_path))
     cfg.setdefault("drafter", {})
     cfg["drafter"].update(kind=choice[0], depth=choice[1], ctx_max=ctx_max, occ_min=choice[3], tuned=table)
+    if wl_presets:
+        cfg["drafter"]["presets"] = wl_presets
+    else:
+        cfg["drafter"].pop("presets", None)
     json.dump(cfg, open(cfg_path, "w"), indent=1)
     args = ["--draft", choice[0] if choice[0] != "none" else "none"] + (["--draft-depth", str(choice[1])] if choice[1] else [])
     out = sh(*build, os.path.join(work, "pkg"), *common, *args).stdout
