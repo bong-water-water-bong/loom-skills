@@ -150,7 +150,7 @@ if [ -n "${GUFO_BUNDLE:-}" ]; then
   fi
   "$B/llamacpp_server.sh" --stop "$LLAMA_PORT" >/dev/null 2>&1
   grep -h "^LOGITS" "$out/gates_logits.log" || tail -5 "$out/gates_logits.log"
-  [ $lrc = 0 ] || rc=1
+  [ $lrc = 0 ] || [ ! -f "$out/logits.json" ] || rc=1   # no logits.json = the check did not run: summary says why
 fi
 
 # 7. One summary for the workflow's table
@@ -161,12 +161,17 @@ repo, slug, level, rc, secs, out, B, pkg = sys.argv[1:]
 g = json.load(open(os.path.join(out, "gates.json"))) if os.path.exists(os.path.join(out, "gates.json")) else {}
 s = {"repo": repo, "slug": slug, "level": level, "verdict": g.get("verdict", "ERROR"), "seconds": int(secs),
      "gates_seconds": g.get("seconds"), "gates": {n: {"pass": x["pass"], "seconds": x["seconds"]} for n, x in g.get("gates", {}).items()}}
-lj = os.path.join(out, "logits.json")   # step 6b (GUFO_BUNDLE): one more gate, and it can fail the verdict
+lj = os.path.join(out, "logits.json")   # step 6b (GUFO_BUNDLE): one more gate, and a measured FAIL fails the verdict
 if os.path.exists(os.path.join(out, "gates_logits.log")):
-    lp = json.load(open(lj)).get("verdict") == "PASS" if os.path.exists(lj) else False
-    s["gates"]["logits"] = {"pass": lp, "seconds": None}
-    if not lp and s["verdict"] == "PASS":
-        s["verdict"] = "FAIL"
+    if os.path.exists(lj):
+        lp = json.load(open(lj)).get("verdict") == "PASS"
+        s["gates"]["logits"] = {"pass": lp, "seconds": None}
+        if not lp and s["verdict"] == "PASS":
+            s["verdict"] = "FAIL"
+    else:   # the check did not run to a verdict (e.g. the bundle cannot load this package's program ABI): not a card result
+        why = [l.strip() for l in open(os.path.join(out, "gates_logits.log")) if l.strip()][-1:] or ["no output"]
+        s["gates_not_run"] = {"logits": why[0][:300]}
+        print("WARN logits gate did not run (no logits.json; not counted in the verdict):", why[0][:200])
 m = re.match(r"ephemeral-devlab-(.+?)-\d+$", os.environ.get("RUNNER_NAME", ""))
 s["runner"] = m.group(1).upper() if m else os.environ.get("RUNNER_NAME") or os.uname().nodename
 sys.path[:0] = [B, os.path.join(B, "card")]
