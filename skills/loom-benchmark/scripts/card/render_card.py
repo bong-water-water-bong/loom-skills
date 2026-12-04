@@ -639,6 +639,11 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
     view = gpu_view(info, g)
     sources, perf = info["sources"], view.get("performance") or {"baseline": {"name": "llama.cpp", "version": None, "args": None}, "sessions": []}
     base, sessions = perf["baseline"], perf["sessions"]
+    if not sessions:   # engine#3756: no session means no table and no measurement source to name; a card
+        # must not invent a provenance for a number it never measured.
+        L += [f"No performance measurement has been made on {GPUS[g]['short']} yet: this GPU's table and the source "
+              f"of its numbers appear when a performance session is recorded.", ""]
+        return
     bname = base["name"]
     shown = card_metrics(view)
     rows = {k: shown[k] for k, _ in METRICS if k in shown and metric_applies(k, kind, feats, view, ctx)}
@@ -985,25 +990,28 @@ def render(d):
             L += [gpu_line(info, g), ""]
 
     # ---- performance
-    first = next(iter(live), None)
-    bname = ((info["devices"][first].get("performance") or {}).get("baseline") or {}).get("name", "llama.cpp") if first else "llama.cpp"
-    L += [f"## Performance vs {bname}", ""]
-    if solo:
-        perf_section(L, info, facts, feats, d, live[0], here, gpu_context(info, live[0], native))
-    else:
-        for g in gpus:
-            if g in shared:
-                continue   # printed in its host's section
-            members = [m for m, h in shared.items() if h == g]
-            L += [f"### {gpu_title(g)}" if not members else
-                  f"### {GPUS[g]['short']} / {' / '.join(GPUS[m]['short'].removeprefix('Radeon ') for m in members)} "
-                  f"({GPUS[g]['arch']}, {' / '.join([GPUS[g]['memory']] + [GPUS[m]['memory'] for m in members])})", ""]
-            if has_results(info["devices"][g]):
-                perf_section(L, info, facts, feats, d, g, here, gpu_context(info, g, native))
-                for m in members:
-                    L += [f"The {GPUS[m]['name']} shares this section: it runs the same programs, and the numbers above were measured on the {GPUS[g]['name']}.", ""]
-            else:
-                L += [gpu_line(info, g), ""]
+    # engine#3756: a card with no performance session gets no performance section at all — printing a header and an
+    # empty table, or a DevLab methodology, for a GPU nothing was measured on is a claim about a source that does not exist.
+    if any(((info["devices"][g].get("performance") or {}).get("sessions")) for g in live):
+        first = next(iter(live), None)
+        bname = ((info["devices"][first].get("performance") or {}).get("baseline") or {}).get("name", "llama.cpp") if first else "llama.cpp"
+        L += [f"## Performance vs {bname}", ""]
+        if solo:
+            perf_section(L, info, facts, feats, d, live[0], here, gpu_context(info, live[0], native))
+        else:
+            for g in gpus:
+                if g in shared:
+                    continue   # printed in its host's section
+                members = [m for m, h in shared.items() if h == g]
+                L += [f"### {gpu_title(g)}" if not members else
+                      f"### {GPUS[g]['short']} / {' / '.join(GPUS[m]['short'].removeprefix('Radeon ') for m in members)} "
+                      f"({GPUS[g]['arch']}, {' / '.join([GPUS[g]['memory']] + [GPUS[m]['memory'] for m in members])})", ""]
+                if has_results(info["devices"][g]):
+                    perf_section(L, info, facts, feats, d, g, here, gpu_context(info, g, native))
+                    for m in members:
+                        L += [f"The {GPUS[m]['name']} shares this section: it runs the same programs, and the numbers above were measured on the {GPUS[g]['name']}.", ""]
+                else:
+                    L += [gpu_line(info, g), ""]
 
     # ---- features
     L += ["## Features", "", "| feature | status | detail |", "|---|---|---|"]
