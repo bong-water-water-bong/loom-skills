@@ -77,6 +77,13 @@ if not chat:
 missing = [k for k in ("generation_prompt_plain", "call_format", "tool_item_prefix", "history_think_scope") if k not in chat]
 if missing:
     sys.exit(f"chat block lacks {missing}: regenerate it with inspect_gguf.py / chat_probe.py")
+# minicpm is declared at review, not derived (the GGUF's template prints <tool_call>): a reviewer who sets call_format and
+# calls_open / calls_close leaves call_marker at the hermes <tool_call>, so output_next never sees the family's call and
+# every tool call reads as plain text (engine#3747 probe, Playable1). chat_probe.py sets call_marker = calls_open whenever it
+# derives minicpm; the declared path gets the same here.
+if chat.get("call_format") == "minicpm" and chat.get("calls_open") and chat.get("call_marker", "<tool_call>") == "<tool_call>":
+    chat["call_marker"] = chat["calls_open"]
+    print(f"chat: call_format minicpm: call_marker set to calls_open {chat['calls_open']!r} (was <tool_call>)")
 KERNEL_CONTEXT, KERNEL_POOL = 262144, 1048576   # KERNEL_POOL: the pool the workspace probe (program_scratch) folds with
 POOL_MAX = 2147483584   # the kernels' `llm.pool` range (config.decl @llm.pool in gen_llm.py); the SDK sizes the pool itself from --memory_bytes
 # Speculative decoding is on by default when the checkpoint carries a drafter (the loom-kb `speculative` topic (`kb.py route --topic speculative`)).

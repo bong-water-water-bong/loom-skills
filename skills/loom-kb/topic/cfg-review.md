@@ -38,7 +38,8 @@ recent llama.cpp; older trees have it in `src/llama-model.cpp`). Check these fie
     (MiniCPM / Playable / MiniCPM-o: Hermes' JSON in the family's own tags, one tagged block per call —
     `<function-call>{"name": …, "arguments": {…}}</function-call>` or `<response>…</response>`, the tags being
     `calls_open`/`calls_close`; declared, not derivable: the GGUF carries a Qwen template that prints `<tool_call>`
-    while the weights answer in the family's tags);
+    while the weights answer in the family's tags; declare `call_format`, `calls_open`, `calls_close` and `call_marker`
+    = `calls_open`, which build.py fills in when it is left at `<tool_call>`);
   - `default_system` (Qwen2.5 inserts "You are Qwen, created by Alibaba Cloud…"); `default_system_tools` when the
     template swaps in another default when tools are present (Nanbeige: a "tool-calling expert" prompt; the text
     beside the tools block, separator included; absent otherwise);
