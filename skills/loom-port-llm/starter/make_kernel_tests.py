@@ -3999,5 +3999,11 @@ for h in sorted(set(cfg.get("layer_heads") or []) - {QH}):
     os.remove(hc); os.remove(os.path.join(out, f"cases_h{h}.loom-test"))
 # hrx-loom 0.1.0: float comparison is check.expect.approximate with the actual and expected types.
 text = re.sub(r"check\.expect\.close (actual\(.*\)) : (.*)$", r"check.expect.approximate \1 : \2, \2", "\n".join(cases), flags=re.M)
+# engine#3758: hrx-loom 0.3.0 has no bare float check.expect.close (only .signed/.unsigned, integer, max_distance), so a case
+# the rewrite above misses (its type on another line, a new emitter) would make the whole sweep unloadable. Refuse to write it.
+_left = [l.strip() for l in text.splitlines() if re.search(r"check\.expect\.close(?!\.(?:signed|unsigned)\b)", l)]
+if _left:
+    sys.exit("make_kernel_tests: %d float check.expect.close left after the approximate rewrite (hrx-loom has none), first: %s"
+             % (len(_left), _left[0][:160]))
 open(os.path.join(out, f"cases{KS}.loom-test"), "w", newline="\n").write(text)
 print("wrote", len(cases), "cases")

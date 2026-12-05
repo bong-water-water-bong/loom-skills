@@ -451,10 +451,17 @@ def cmd_build(a):
     upstream = None
     if a.upstream == "probe":
         ckpt = package_facts(pkg)["checkpoint"]
-        legacy = "call_format" not in (pkg["cfg"].get("chat") or {})   # its chat block says nothing about tools: read the GGUF's template
-        url = f"{HF}/{ckpt['repo']}/resolve/{ckpt.get('revision') or 'main'}/{ckpt['file']}" if legacy else None
-        upstream = upstream_facts(ckpt["repo"], pkg["cfg"].get("model_id"), url)
+        if not ckpt.get("repo"):   # a package with no origin says which checkpoint file it holds, not which repo: nothing
+            print("--upstream probe: the package records no checkpoint origin (model.json has no @origin, llm_config.json "
+                  "no origin): upstream features are not determined (card_lib.upstream_facts needs the repo)", file=sys.stderr)
+        else:
+            legacy = "call_format" not in (pkg["cfg"].get("chat") or {})   # its chat block says nothing about tools: read the GGUF's template
+            url = f"{HF}/{ckpt['repo']}/resolve/{ckpt.get('revision') or 'main'}/{ckpt['file']}" if legacy else None
+            upstream = upstream_facts(ckpt["repo"], pkg["cfg"].get("model_id"), url)
     facts = package_facts(pkg, upstream)
+    if facts["checkpoint"].get("derived"):   # model.json as the starter's build.py writes it: file, no origin
+        print(f"note: model.json records no checkpoint @origin: the card names `{facts['checkpoint']['file']}` and no "
+              f"repo (card_lib.checkpoint_from_config; the Quick start does not need one)", file=sys.stderr)
     card, versions = {}, {}
     G = {}   # gpu -> {"baseline", "sessions", "gates", "baselines", "roofline", "meta"}: everything one GPU measured
 
@@ -1076,8 +1083,17 @@ def cmd_perf(a):
         if not pw["engines"]:
             sys.exit(f"--power-evidence {a.power_evidence}: no per-engine power samples (power_steps.py output of the job)")
         src.update(power_mode=a.power_mode, power=pw)
+    # The box is shared: record what it was doing while the row was taken. Max over the rows (the busiest moment)
+    # rather than the mean, because the honest direction is to over-report contention, not to average it away.
+    loads = [(r.get("load1_start"), r.get("load1_end"), r.get("cores")) for r in loom_rows + llama_rows + c4_rows
+             if r.get("load1_start") is not None]
     session = {"date": date, "source": src, "runs": runs, "aggregate": "median", "metrics": metrics,
                "programs_sha256": psha}
+    if loads:
+        ends = [e for s, e, c in loads if e is not None] or [s for s, e, c in loads if s is not None]
+        session["load"] = {"cores": max((c or 0) for s, e, c in loads),
+                           "start": max(s for s, e, c in loads if s is not None),
+                           "end": max(ends)}
     if not extra:
         session["commands"] = commands
     over = refused_tokens(loom_rows, a.package, set(ls))
@@ -1300,7 +1316,10 @@ def skills_checkout(path):
 
 
 def cached_gguf(ck):
-    """The checkpoint model.json.lock pins, in the Hugging Face cache, or None."""
+    """The checkpoint model.json.lock pins, in the Hugging Face cache, or None (a derived checkpoint, which records no
+    repo: the caller passes --gguf)."""
+    if not ck.get("repo") or not ck.get("revision"):
+        return None
     hub = os.path.join(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub")
     p = os.path.join(hub, "models--" + ck["repo"].replace("/", "--"), "snapshots", ck["revision"] or "", ck["file"])
     return p if ck.get("revision") and os.path.exists(p) else None

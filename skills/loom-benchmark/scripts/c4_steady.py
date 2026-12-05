@@ -11,6 +11,7 @@ measured nothing: it exits 1 with the reason on stderr, prints no JSON line and 
 """
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -81,7 +82,8 @@ for _ in range(a.warmup_passes):
     if len(warm) >= a.warmup_min and abs(warm[-1] - warm[-2]) <= a.warmup_tol * max(warm[-1], warm[-2]):
         break
 rate, window, tokens, events, acc = one_pass()
-print(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "streams": a.n, "thinking": a.thinking, "window_s": round(window, 2),
+_load = {"cores": os.cpu_count(), "load1": round(os.getloadavg()[0], 2)}   # a co-tenant lane changes the rate
+print(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "streams": a.n, "thinking": a.thinking, "window_s": round(window, 2), **_load,
                   "agg_tps": round(rate, 1),
                   "per_stream_events": [len(e) for e in events], "per_stream_tokens": tokens,
                   **({"warmup_agg_tps": warm} if warm else {}),

@@ -1,32 +1,429 @@
 {
- "loom-fun/bartowski-Qwen3.8-27B-loom": {
-  "card": "loom-fun/bartowski-Qwen3.8-27B-loom",
-  "live_kind": "dflash",
+ "1bit-MONSTER/Flint-v1.1-GGUF-loom": {
+  "card": "1bit-MONSTER/Flint-v1.1-GGUF-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [
+   "https://huggingface.co/RecursiveSI/flint-v1.1/blob/main/config.json"
+  ],
+  "evidence": "no nextn/MTP fields in the checkpoint config: RecursiveSI/flint-v1.1 config.json (architectures=[FlintForCausalLM], model_type=flint, 49 layers) carries no nextn_predict_layers/mtp/draft key, and the GGUF has no MTP block (port.sh inspect: mtp=False); no drafter is published for flint-v1.1 (incoai/Flint-DFlash2 belongs to flint v1), so this model does not draft",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/Qwen3.8-27B-GGUF-loom": {
+  "card": "1bit-MONSTER/Qwen3.8-27B-GGUF-loom",
+  "live_kind": "mtp",
   "live_depth": 3,
   "choice": "mtp",
   "provenance": [
-   "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF"
+   "https://huggingface.co/1bit-MONSTER/Qwen3.8-27B-GGUF-loom"
   ],
-  "evidence": "qwen35.nextn_predict_layers=1, 4 nextn tensors",
+  "evidence": "llm_config.json draft kind=mtp, depth=3",
   "llama_spec": "--spec-type draft-mtp",
   "llama_n_max": null,
   "nmax_src": "llama.cpp default"
  },
- "loom-fun/ggml-org-Qwen3.6-35B-A3B-loom": {
-  "card": "loom-fun/ggml-org-Qwen3.6-35B-A3B-loom",
+ "1bit-MONSTER/gemma-3-4b-it-loom": {
+  "card": "1bit-MONSTER/gemma-3-4b-it-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/lfm2.5-24b-a2b-loom": {
+  "card": "1bit-MONSTER/lfm2.5-24b-a2b-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/lfm3-vl-2b-loom": {
+  "card": "1bit-MONSTER/lfm3-vl-2b-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/minicpm-o-2.6-vision-loom": {
+  "card": "1bit-MONSTER/minicpm-o-2.6-vision-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/minicpm-o-4.5-vision-loom": {
+  "card": "1bit-MONSTER/minicpm-o-4.5-vision-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/minicpm-v-4-loom": {
+  "card": "1bit-MONSTER/minicpm-v-4-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/minicpm-v-4.5-loom": {
+  "card": "1bit-MONSTER/minicpm-v-4.5-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/minicpm4-8b-loom": {
+  "card": "1bit-MONSTER/minicpm4-8b-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/ornith-1.5-9b-loom": {
+  "card": "1bit-MONSTER/ornith-1.5-9b-loom",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/1bit-MONSTER/ornith-1.5-9b-loom"
+  ],
+  "evidence": "llm_config.json draft kind=mtp, depth=3",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
+ },
+ "1bit-MONSTER/playable1-loom": {
+  "card": "1bit-MONSTER/playable1-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/q35-upstream-loom": {
+  "card": "1bit-MONSTER/q35-upstream-loom",
   "live_kind": "dflash",
   "live_depth": 3,
   "choice": "dflash",
   "provenance": [
-   "https://huggingface.co/magnitudedev/Qwen3.6-35B-A3B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3.6-35B-A3B-DFlash"
+   "https://huggingface.co/Anbeeld/Qwen3.5-35B-A3B-DFlash-GGUF"
   ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3.6-35B-A3B-DFlash-Q8_0.gguf",
+  "evidence": "drafter ships in this package: llm_config.json draft kind=dflash, depth=3, file=Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf (researched as loom-fun/unsloth-Qwen3.5-35B-A3B-loom)",
+  "drafter_file": "Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99",
   "llama_n_max": 7,
-  "nmax_src": "z-lab/Qwen3.6-35B-A3B-DFlash README (dflash block size - 1)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:ggml-org/Qwen3.6-35B-A3B-GGUF/dflash-Qwen3.6-35B-A3B-Q8_0.gguf} --spec-draft-n-max 7 -ngld 99",
-  "llama_note": "llama.cpp loads ggml-org/Qwen3.6-35B-A3B-GGUF dflash-Q8_0 (a conversion of the same z-lab/Qwen3.6-35B-A3B-DFlash drafter): the card's magnitudedev conversion fails to load in llama.cpp b1374/b12211"
+  "nmax_src": "z-lab/Qwen3.5-35B-A3B-DFlash README (dflash block size - 1)"
+ },
+ "1bit-MONSTER/qwen2.5-coder-32b-instruct-loom": {
+  "card": "1bit-MONSTER/qwen2.5-coder-32b-instruct-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen2.5-omni-3b-loom": {
+  "card": "1bit-MONSTER/qwen2.5-omni-3b-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen2.5-omni-7b-loom": {
+  "card": "1bit-MONSTER/qwen2.5-omni-7b-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen2.5-vl-3b-instruct-loom": {
+  "card": "1bit-MONSTER/qwen2.5-vl-3b-instruct-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen3-vl-4b-instruct-loom": {
+  "card": "1bit-MONSTER/qwen3-vl-4b-instruct-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen3-vl-8b-instruct-loom": {
+  "card": "1bit-MONSTER/qwen3-vl-8b-instruct-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no draft block in llm_config.json: no MTP head in the GGUF and no drafter for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "1bit-MONSTER/qwen3.5-27b-loom": {
+  "card": "1bit-MONSTER/qwen3.5-27b-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/1bit-MONSTER/qwen3.5-27b-loom"
+  ],
+  "evidence": "llm_config.json draft kind=dflash, depth=3",
+  "drafter_file": "Qwen3.5-27B-DFlash-Q4_K_M.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} -ngld 99",
+  "llama_n_max": null,
+  "nmax_src": "not stated: llama.cpp default"
+ },
+ "1bit-MONSTER/qwen3.5-35b-a3b-loom": {
+  "card": "1bit-MONSTER/qwen3.5-35b-a3b-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/Anbeeld/Qwen3.5-35B-A3B-DFlash-GGUF"
+  ],
+  "evidence": "drafter ships in this package: llm_config.json draft kind=dflash, depth=3, file=Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf (researched as loom-fun/unsloth-Qwen3.5-35B-A3B-loom)",
+  "drafter_file": "Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99",
+  "llama_n_max": 7,
+  "nmax_src": "z-lab/Qwen3.5-35B-A3B-DFlash README (dflash block size - 1)"
+ },
+ "1bit-MONSTER/qwen3.5-35b-a3b-mtp-loom": {
+  "card": "1bit-MONSTER/qwen3.5-35b-a3b-mtp-loom",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/1bit-MONSTER/qwen3.5-35b-a3b-mtp-loom"
+  ],
+  "evidence": "llm_config.json draft kind=mtp, depth=3",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
+ },
+ "1bit-MONSTER/qwen3.5-4b-loom": {
+  "card": "1bit-MONSTER/qwen3.5-4b-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/magnitudedev/Qwen3.5-4B-DFlash-GGUF"
+  ],
+  "evidence": "drafter ships in this package: llm_config.json draft kind=dflash, depth=3, file=Qwen3.5-4B-DFlash-Q8_0.gguf (researched as loom-fun/unsloth-Qwen3.5-4B-loom)",
+  "drafter_file": "Qwen3.5-4B-DFlash-Q8_0.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99",
+  "llama_n_max": 7,
+  "nmax_src": "z-lab/Qwen3.5-4B-DFlash README (dflash block size - 1)"
+ },
+ "1bit-MONSTER/qwen3.5-4b-mtp-loom": {
+  "card": "1bit-MONSTER/qwen3.5-4b-mtp-loom",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/1bit-MONSTER/qwen3.5-4b-mtp-loom"
+  ],
+  "evidence": "llm_config.json draft kind=mtp, depth=3",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
+ },
+ "1bit-MONSTER/qwen3.5-9b-loom": {
+  "card": "1bit-MONSTER/qwen3.5-9b-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/1bit-MONSTER/qwen3.5-9b-loom"
+  ],
+  "evidence": "llm_config.json draft kind=dflash, depth=3",
+  "drafter_file": "Qwen3.5-9B-DFlash-Q8_0.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} -ngld 99",
+  "llama_n_max": null,
+  "nmax_src": "not stated: llama.cpp default"
+ },
+ "1bit-MONSTER/qwen3.6-27b-loom": {
+  "card": "1bit-MONSTER/qwen3.6-27b-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/Anbeeld/Qwen3.6-27B-DFlash-GGUF"
+  ],
+  "evidence": "drafter ships in this package: llm_config.json draft kind=dflash, depth=3, file=Qwen3.6-27B-DFlash-Q4_K_M.gguf (researched as loom-fun/ggml-org-Qwen3.6-27B-loom)",
+  "drafter_file": "Qwen3.6-27B-DFlash-Q4_K_M.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Qwen3.6-27B-DFlash README (num_speculative_tokens)"
+ },
+ "1bit-MONSTER/qwen3.6-27b-mtp-loom": {
+  "card": "1bit-MONSTER/qwen3.6-27b-mtp-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/Anbeeld/Qwen3.6-27B-DFlash-GGUF"
+  ],
+  "evidence": "drafter ships in this package: llm_config.json draft kind=dflash, depth=3, file=Qwen3.6-27B-DFlash-Q4_K_M.gguf (researched as loom-fun/ggml-org-Qwen3.6-27B-loom)",
+  "drafter_file": "Qwen3.6-27B-DFlash-Q4_K_M.gguf",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Qwen3.6-27B-DFlash README (num_speculative_tokens)"
+ },
+ "loom-fun/InternScience-Sage-A1.5-loom": {
+  "card": "loom-fun/InternScience-Sage-A1.5-loom",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/InternScience/Sage-A1.5-Q4_K_M-GGUF"
+  ],
+  "evidence": "qwen35moe.nextn_predict_layers=1, 4 nextn tensors",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
+ },
+ "loom-fun/XHToken-Spark-X2.5-4B-loom": {
+  "card": "loom-fun/XHToken-Spark-X2.5-4B-loom",
+  "live_kind": "ngram",
+  "live_depth": 1,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/amd-Qwen3.8-27B-Quark-AWQ-MXFP4-loom": {
+  "card": "loom-fun/amd-Qwen3.8-27B-Quark-AWQ-MXFP4-loom",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/amd/Qwen3.8-27B-Quark-AWQ-MXFP4"
+  ],
+  "evidence": "safetensors header: mtp.fc, mtp.layers.0.*, mtp.norm, mtp.pre_fc_norm_* (bf16); text_config.mtp_num_hidden_layers=1",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": "no llama.cpp baseline: llama.cpp cannot read the safetensors checkpoint; the baseline engine is vLLM ROCm (vllm_spec, depth 3 as Loom's)",
+  "baseline_engine": "none",
+  "vllm_spec": "{\"method\": \"mtp\", \"num_speculative_tokens\": 3}"
+ },
+ "loom-fun/bartowski-LFM3-1.7B-loom": {
+  "card": "loom-fun/bartowski-LFM3-1.7B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/bartowski-Mellum2.1-12B-A2.5B-Thinking-loom": {
+  "card": "loom-fun/bartowski-Mellum2.1-12B-A2.5B-Thinking-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/bartowski-MiniCPM-V-4.7-35B-A3B-loom": {
+  "card": "loom-fun/bartowski-MiniCPM-V-4.7-35B-A3B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/bartowski-Nanbeige4.3-33B-loom": {
+  "card": "loom-fun/bartowski-Nanbeige4.3-33B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/bartowski-Ornith-1.5-122B-loom": {
+  "card": "loom-fun/bartowski-Ornith-1.5-122B-loom",
+  "live_kind": "dflash",
+  "live_depth": 1,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/kaivoss/Ornith-1.5-122B-DFlash2-GGUF",
+   "https://huggingface.co/incoai/Ornith-1.5-122B-DFlash2"
+  ],
+  "evidence": "DFlash 2 from incoai (DFlash 2 authors), base ornith-ai/Ornith-1.5-122B; accepted by the orchestrator as the exact-model drafter",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:kaivoss/Ornith-1.5-122B-DFlash2-GGUF/Ornith-1.5-122B-DFlash2-Q4_K_M.gguf} --spec-draft-n-max 15 -ngld 99",
+  "llama_n_max": 15,
+  "nmax_src": "incoai/Ornith-1.5-122B-DFlash2 README (block size 16)",
+  "note": "MTP head present but not yet supported by Loom (q4_0 NextN experts)"
  },
  "loom-fun/bartowski-Ornith-1.5-35B-A3B-loom": {
   "card": "loom-fun/bartowski-Ornith-1.5-35B-A3B-loom",
@@ -58,132 +455,8 @@
   "nmax_src": "ornith-ai/Ornith-1.5-9B-DFlash README (num_speculative_tokens 8)",
   "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 8 -ngld 99"
  },
- "loom-fun/unsloth-gemma-4-12B-it-loom": {
-  "card": "loom-fun/unsloth-gemma-4-12B-it-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/Anbeeld/gemma4-12B-it-DFlash-GGUF",
-   "https://huggingface.co/z-lab/gemma4-12B-it-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "gemma4-12B-it-DFlash-Q4_K_M.gguf",
-  "llama_n_max": 16,
-  "nmax_src": "Anbeeld/gemma4-12B-it-DFlash-GGUF README (--spec-draft-n-max)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 16 -ngld 99"
- },
- "loom-fun/unsloth-gemma-4-E4B-it-loom": {
-  "card": "loom-fun/unsloth-gemma-4-E4B-it-loom",
-  "live_kind": "assist",
-  "live_depth": 3,
-  "choice": "assist",
-  "provenance": [
-   "https://huggingface.co/AtomicChat/gemma-4-E4B-it-assistant-GGUF",
-   "https://huggingface.co/google/gemma-4-E4B-it-assistant"
-  ],
-  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
-  "drafter_file": "gemma-4-E4B-it-assistant.Q8_0.gguf",
-  "llama_n_max": null,
-  "nmax_src": "not stated: llama.cpp default",
-  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} -ngld 99"
- },
- "loom-fun/unsloth-Qwen3.5-9B-loom": {
-  "card": "loom-fun/unsloth-Qwen3.5-9B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/AtomicChat/Qwen3.5-9B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3.5-9B-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3.5-9B-DFlash.Q8_0.gguf",
-  "llama_n_max": 7,
-  "nmax_src": "z-lab/Qwen3.5-9B-DFlash README (dflash block size - 1)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99"
- },
- "loom-fun/lmstudio-community-gemma-4-26B-A4B-it-loom": {
-  "card": "loom-fun/lmstudio-community-gemma-4-26B-A4B-it-loom",
-  "live_kind": "dflash",
-  "live_depth": 1,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/Anbeeld/gemma-4-26B-A4B-it-DFlash-GGUF",
-   "https://huggingface.co/z-lab/gemma-4-26B-A4B-it-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "gemma4-26b-a4b-it-dflash-Q4_K_M.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/gemma-4-26B-A4B-it-DFlash README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/unsloth-Ornith-1.0-9B-loom": {
-  "card": "loom-fun/unsloth-Ornith-1.0-9B-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/bartowski-Ornith-1.5-122B-loom": {
-  "card": "loom-fun/bartowski-Ornith-1.5-122B-loom",
-  "live_kind": "dflash",
-  "live_depth": 1,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/kaivoss/Ornith-1.5-122B-DFlash2-GGUF",
-   "https://huggingface.co/incoai/Ornith-1.5-122B-DFlash2"
-  ],
-  "evidence": "DFlash 2 from incoai (DFlash 2 authors), base ornith-ai/Ornith-1.5-122B; accepted by the orchestrator as the exact-model drafter",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:kaivoss/Ornith-1.5-122B-DFlash2-GGUF/Ornith-1.5-122B-DFlash2-Q4_K_M.gguf} --spec-draft-n-max 15 -ngld 99",
-  "llama_n_max": 15,
-  "nmax_src": "incoai/Ornith-1.5-122B-DFlash2 README (block size 16)",
-  "note": "MTP head present but not yet supported by Loom (q4_0 NextN experts)"
- },
- "loom-fun/unsloth-Qwen3.5-4B-loom": {
-  "card": "loom-fun/unsloth-Qwen3.5-4B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/magnitudedev/Qwen3.5-4B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3.5-4B-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3.5-4B-DFlash-Q8_0.gguf",
-  "llama_n_max": 7,
-  "nmax_src": "z-lab/Qwen3.5-4B-DFlash README (dflash block size - 1)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:AtomicChat/Qwen3.5-4B-DFlash-GGUF/Qwen3.5-4B-DFlash.Q8_0.gguf} --spec-draft-n-max 7 -ngld 99",
-  "llama_note": "llama.cpp loads AtomicChat/Qwen3.5-4B-DFlash-GGUF (a conversion of the same z-lab/Qwen3.5-4B-DFlash drafter): the card's magnitudedev conversion fails to load in llama.cpp b1374/b12211"
- },
- "loom-fun/ggml-org-LFM2.5-24B-A2B-loom": {
-  "card": "loom-fun/ggml-org-LFM2.5-24B-A2B-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/XHToken-Spark-X2.5-4B-loom": {
-  "card": "loom-fun/XHToken-Spark-X2.5-4B-loom",
-  "live_kind": "ngram",
-  "live_depth": 1,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/unsloth-Qwen3-VL-8B-Instruct-loom": {
-  "card": "loom-fun/unsloth-Qwen3-VL-8B-Instruct-loom",
+ "loom-fun/bartowski-Qwen2.5-0.5B-Instruct-loom": {
+  "card": "loom-fun/bartowski-Qwen2.5-0.5B-Instruct-loom",
   "live_kind": "ngram",
   "live_depth": 3,
   "choice": "none",
@@ -193,53 +466,10 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/InternScience-Sage-A1.5-loom": {
-  "card": "loom-fun/InternScience-Sage-A1.5-loom",
-  "live_kind": "mtp",
-  "live_depth": 3,
-  "choice": "mtp",
-  "provenance": [
-   "https://huggingface.co/InternScience/Sage-A1.5-Q4_K_M-GGUF"
-  ],
-  "evidence": "qwen35moe.nextn_predict_layers=1, 4 nextn tensors",
-  "llama_spec": "--spec-type draft-mtp",
-  "llama_n_max": null,
-  "nmax_src": "llama.cpp default"
- },
- "loom-fun/unsloth-gemma-4-E2B-it-loom": {
-  "card": "loom-fun/unsloth-gemma-4-E2B-it-loom",
-  "live_kind": "assist",
+ "loom-fun/bartowski-Qwen2.5-1.5B-Instruct-loom": {
+  "card": "loom-fun/bartowski-Qwen2.5-1.5B-Instruct-loom",
+  "live_kind": "ngram",
   "live_depth": 2,
-  "choice": "assist",
-  "provenance": [
-   "https://huggingface.co/AtomicChat/gemma-4-E2B-it-assistant-GGUF",
-   "https://huggingface.co/google/gemma-4-E2B-it-assistant"
-  ],
-  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
-  "drafter_file": "gemma-4-E2B-it-assistant.Q8_0.gguf",
-  "llama_n_max": null,
-  "nmax_src": "not stated: llama.cpp default",
-  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} -ngld 99"
- },
- "loom-fun/ggml-org-Qwen3-4B-loom": {
-  "card": "loom-fun/ggml-org-Qwen3-4B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/AtomicChat/Qwen3-4B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3-4B-DFlash-b16"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3-4B-DFlash.Q8_0.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/Qwen3-4B-DFlash-b16 README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/lmstudio-community-Ornith-1.0-35B-loom": {
-  "card": "loom-fun/lmstudio-community-Ornith-1.0-35B-loom",
-  "live_kind": "none",
-  "live_depth": null,
   "choice": "none",
   "provenance": [],
   "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
@@ -247,84 +477,16 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/unsloth-Qwen3-8B-loom": {
-  "card": "loom-fun/unsloth-Qwen3-8B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/AtomicChat/Qwen3-8B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3-8B-DFlash-b16"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3-8B-DFlash.Q8_0.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/Qwen3-8B-DFlash-b16 README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/rippertnt-HyperCLOVAX-SEED-Text-Instruct-1.5B-loom": {
-  "card": "loom-fun/rippertnt-HyperCLOVAX-SEED-Text-Instruct-1.5B-loom",
+ "loom-fun/bartowski-Qwen2.5-32B-Instruct-loom": {
+  "card": "loom-fun/bartowski-Qwen2.5-32B-Instruct-loom",
   "live_kind": "ngram",
-  "live_depth": 3,
+  "live_depth": 1,
   "choice": "none",
   "provenance": [],
   "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
   "llama_spec": "",
   "llama_n_max": null,
   "nmax_src": ""
- },
- "loom-fun/unsloth-Qwen3-VL-4B-Instruct-loom": {
-  "card": "loom-fun/unsloth-Qwen3-VL-4B-Instruct-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/ggml-org-Muse-Glimmer-30B-loom": {
-  "card": "loom-fun/ggml-org-Muse-Glimmer-30B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/z-lab/Muse-Glimmer-30B-DFlash2-GGUF",
-   "https://huggingface.co/z-lab/Muse-Glimmer-30B-DFlash2-GGUF"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Muse-Glimmer-30B-DFlash2-Q4_K_M.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/Muse-Glimmer-30B-DFlash2-GGUF README (--spec-draft-n-max)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/ggml-org-Laguna-XS-2.1-loom": {
-  "card": "loom-fun/ggml-org-Laguna-XS-2.1-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/dev7a/Laguna-XS-2.1-DFlash-GGUF",
-   "https://huggingface.co/poolside/Laguna-XS-2.1-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
-  "drafter_file": "Laguna-XS-2.1-DFlash-Q8_0.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "poolside/Laguna-XS-2.1-DFlash README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:dev7a/Laguna-XS-2.1-DFlash-GGUF/Laguna-XS-2.1-DFlash-Q8_0.gguf} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/unsloth-gpt-oss-20b-loom": {
-  "card": "loom-fun/unsloth-gpt-oss-20b-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "z-lab/gpt-oss-20b-DFlash exists but no llama.cpp-loadable GGUF upstream (Anbeeld repo has no .gguf files)",
-  "drafter_file": null,
-  "llama_n_max": null,
-  "nmax_src": "",
-  "llama_spec": ""
  },
  "loom-fun/bartowski-Qwen2.5-7B-Instruct-loom": {
   "card": "loom-fun/bartowski-Qwen2.5-7B-Instruct-loom",
@@ -337,43 +499,23 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
+ "loom-fun/bartowski-Qwen3.8-27B-loom": {
+  "card": "loom-fun/bartowski-Qwen3.8-27B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/bartowski/Qwen3.8-27B-GGUF"
+  ],
+  "evidence": "qwen35.nextn_predict_layers=1, 4 nextn tensors",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
+ },
  "loom-fun/bartowski-Spark-X2.6-4B-loom": {
   "card": "loom-fun/bartowski-Spark-X2.6-4B-loom",
   "live_kind": "ngram",
   "live_depth": 3,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/bartowski-LFM3-1.7B-loom": {
-  "card": "loom-fun/bartowski-LFM3-1.7B-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/unsloth-Qwen3-4B-Instruct-2507-loom": {
-  "card": "loom-fun/unsloth-Qwen3-4B-Instruct-2507-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "the Qwen3-4B DFlash drafter was trained for Qwen3-4B, not -Instruct-2507",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/ggml-org-LFM3-Omni-2B-loom": {
-  "card": "loom-fun/ggml-org-LFM3-Omni-2B-loom",
-  "live_kind": "ngram",
-  "live_depth": 1,
   "choice": "none",
   "provenance": [],
   "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
@@ -396,23 +538,8 @@
   "nmax_src": "not stated: llama.cpp default",
   "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} -ngld 99"
  },
- "loom-fun/ggml-org-Qwen3.6-27B-loom": {
-  "card": "loom-fun/ggml-org-Qwen3.6-27B-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/Anbeeld/Qwen3.6-27B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3.6-27B-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3.6-27B-DFlash-Q4_K_M.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/Qwen3.6-27B-DFlash README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/unsloth-Qwen3.5-0.8B-loom": {
-  "card": "loom-fun/unsloth-Qwen3.5-0.8B-loom",
+ "loom-fun/ggml-org-LFM2.5-24B-A2B-loom": {
+  "card": "loom-fun/ggml-org-LFM2.5-24B-A2B-loom",
   "live_kind": "none",
   "live_depth": null,
   "choice": "none",
@@ -422,23 +549,8 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/unsloth-gemma-4-31B-it-loom": {
-  "card": "loom-fun/unsloth-gemma-4-31B-it-loom",
-  "live_kind": "dflash",
-  "live_depth": 3,
-  "choice": "dflash",
-  "provenance": [
-   "https://huggingface.co/Anbeeld/gemma-4-31B-it-DFlash-GGUF",
-   "https://huggingface.co/z-lab/gemma-4-31B-it-DFlash"
-  ],
-  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "gemma4-31b-it-dflash-Q4_K_M.gguf",
-  "llama_n_max": 15,
-  "nmax_src": "z-lab/gemma-4-31B-it-DFlash README (num_speculative_tokens)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
- },
- "loom-fun/bartowski-Qwen2.5-32B-Instruct-loom": {
-  "card": "loom-fun/bartowski-Qwen2.5-32B-Instruct-loom",
+ "loom-fun/ggml-org-LFM3-Omni-2B-loom": {
+  "card": "loom-fun/ggml-org-LFM3-Omni-2B-loom",
   "live_kind": "ngram",
   "live_depth": 1,
   "choice": "none",
@@ -448,43 +560,40 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/bartowski-MiniCPM-V-4.7-35B-A3B-loom": {
-  "card": "loom-fun/bartowski-MiniCPM-V-4.7-35B-A3B-loom",
+ "loom-fun/ggml-org-Laguna-XS-2.1-loom": {
+  "card": "loom-fun/ggml-org-Laguna-XS-2.1-loom",
   "live_kind": "none",
   "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/dev7a/Laguna-XS-2.1-DFlash-GGUF",
+   "https://huggingface.co/poolside/Laguna-XS-2.1-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
+  "drafter_file": "Laguna-XS-2.1-DFlash-Q8_0.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "poolside/Laguna-XS-2.1-DFlash README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:dev7a/Laguna-XS-2.1-DFlash-GGUF/Laguna-XS-2.1-DFlash-Q8_0.gguf} --spec-draft-n-max 15 -ngld 99"
  },
- "loom-fun/bartowski-Nanbeige4.3-33B-loom": {
-  "card": "loom-fun/bartowski-Nanbeige4.3-33B-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
+ "loom-fun/ggml-org-Muse-Glimmer-30B-loom": {
+  "card": "loom-fun/ggml-org-Muse-Glimmer-30B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/z-lab/Muse-Glimmer-30B-DFlash2-GGUF",
+   "https://huggingface.co/z-lab/Muse-Glimmer-30B-DFlash2-GGUF"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Muse-Glimmer-30B-DFlash2-Q4_K_M.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Muse-Glimmer-30B-DFlash2-GGUF README (--spec-draft-n-max)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
  },
- "loom-fun/unsloth-Qwen3.5-2B-loom": {
-  "card": "loom-fun/unsloth-Qwen3.5-2B-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/unsloth-Qwen3-0.6B-loom": {
-  "card": "loom-fun/unsloth-Qwen3-0.6B-loom",
+ "loom-fun/ggml-org-Qwen2.5-VL-7B-Instruct-loom": {
+  "card": "loom-fun/ggml-org-Qwen2.5-VL-7B-Instruct-loom",
   "live_kind": "ngram",
-  "live_depth": 2,
+  "live_depth": 1,
   "choice": "none",
   "provenance": [],
   "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
@@ -503,6 +612,32 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
+ "loom-fun/ggml-org-Qwen3-14B-loom": {
+  "card": "loom-fun/ggml-org-Qwen3-14B-loom",
+  "live_kind": "ngram",
+  "live_depth": 1,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/ggml-org-Qwen3-4B-loom": {
+  "card": "loom-fun/ggml-org-Qwen3-4B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/AtomicChat/Qwen3-4B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3-4B-DFlash-b16"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3-4B-DFlash.Q8_0.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Qwen3-4B-DFlash-b16 README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
+ },
  "loom-fun/ggml-org-Qwen3-Coder-30B-A3B-Instruct-loom": {
   "card": "loom-fun/ggml-org-Qwen3-Coder-30B-A3B-Instruct-loom",
   "live_kind": "none",
@@ -518,31 +653,36 @@
   "nmax_src": "z-lab/Qwen3-Coder-30B-A3B-DFlash README (num_speculative_tokens)",
   "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:Anbeeld/Qwen3-Coder-30B-A3B-DFlash-GGUF/Qwen3-Coder-30B-A3B-DFlash-Q4_K_M.gguf} --spec-draft-n-max 15 -ngld 99"
  },
- "loom-fun/unsloth-Qwen3-30B-A3B-Instruct-2507-loom": {
-  "card": "loom-fun/unsloth-Qwen3-30B-A3B-Instruct-2507-loom",
-  "live_kind": "none",
-  "live_depth": null,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "the only DFlash drafter on file is for Qwen3-Coder-30B-A3B, a different model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/unsloth-Qwen3.5-35B-A3B-loom": {
-  "card": "loom-fun/unsloth-Qwen3.5-35B-A3B-loom",
+ "loom-fun/ggml-org-Qwen3.6-27B-loom": {
+  "card": "loom-fun/ggml-org-Qwen3.6-27B-loom",
   "live_kind": "dflash",
   "live_depth": 3,
   "choice": "dflash",
   "provenance": [
-   "https://huggingface.co/Anbeeld/Qwen3.5-35B-A3B-DFlash-GGUF",
-   "https://huggingface.co/z-lab/Qwen3.5-35B-A3B-DFlash"
+   "https://huggingface.co/Anbeeld/Qwen3.6-27B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3.6-27B-DFlash"
   ],
   "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
-  "drafter_file": "Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf",
+  "drafter_file": "Qwen3.6-27B-DFlash-Q4_K_M.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Qwen3.6-27B-DFlash README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
+ },
+ "loom-fun/ggml-org-Qwen3.6-35B-A3B-loom": {
+  "card": "loom-fun/ggml-org-Qwen3.6-35B-A3B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/magnitudedev/Qwen3.6-35B-A3B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3.6-35B-A3B-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3.6-35B-A3B-DFlash-Q8_0.gguf",
   "llama_n_max": 7,
-  "nmax_src": "z-lab/Qwen3.5-35B-A3B-DFlash README (dflash block size - 1)",
-  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99"
+  "nmax_src": "z-lab/Qwen3.6-35B-A3B-DFlash README (dflash block size - 1)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:ggml-org/Qwen3.6-35B-A3B-GGUF/dflash-Qwen3.6-35B-A3B-Q8_0.gguf} --spec-draft-n-max 7 -ngld 99",
+  "llama_note": "llama.cpp loads ggml-org/Qwen3.6-35B-A3B-GGUF dflash-Q8_0 (a conversion of the same z-lab/Qwen3.6-35B-A3B-DFlash drafter): the card's magnitudedev conversion fails to load in llama.cpp b1374/b12211"
  },
  "loom-fun/ggml-org-gemma-3-1b-it-loom": {
   "card": "loom-fun/ggml-org-gemma-3-1b-it-loom",
@@ -555,16 +695,42 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/ggml-org-Qwen3-14B-loom": {
-  "card": "loom-fun/ggml-org-Qwen3-14B-loom",
-  "live_kind": "ngram",
-  "live_depth": 1,
+ "loom-fun/jdopensource-JoyAI-LLM-Flash-loom": {
+  "card": "loom-fun/jdopensource-JoyAI-LLM-Flash-loom",
+  "live_kind": "none",
+  "live_depth": null,
   "choice": "none",
   "provenance": [],
   "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
   "llama_spec": "",
   "llama_n_max": null,
   "nmax_src": ""
+ },
+ "loom-fun/lmstudio-community-Ornith-1.0-35B-loom": {
+  "card": "loom-fun/lmstudio-community-Ornith-1.0-35B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/lmstudio-community-gemma-4-26B-A4B-it-loom": {
+  "card": "loom-fun/lmstudio-community-gemma-4-26B-A4B-it-loom",
+  "live_kind": "dflash",
+  "live_depth": 1,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/Anbeeld/gemma-4-26B-A4B-it-DFlash-GGUF",
+   "https://huggingface.co/z-lab/gemma-4-26B-A4B-it-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "gemma4-26b-a4b-it-dflash-Q4_K_M.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/gemma-4-26B-A4B-it-DFlash README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
  },
  "loom-fun/nvidia-NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-loom": {
   "card": "loom-fun/nvidia-NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-loom",
@@ -581,30 +747,8 @@
   "nmax_src": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-DFlash README (--spec-draft-n-max)",
   "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99"
  },
- "loom-fun/bartowski-Qwen2.5-1.5B-Instruct-loom": {
-  "card": "loom-fun/bartowski-Qwen2.5-1.5B-Instruct-loom",
-  "live_kind": "ngram",
-  "live_depth": 2,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/ggml-org-Qwen2.5-VL-7B-Instruct-loom": {
-  "card": "loom-fun/ggml-org-Qwen2.5-VL-7B-Instruct-loom",
-  "live_kind": "ngram",
-  "live_depth": 1,
-  "choice": "none",
-  "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": ""
- },
- "loom-fun/bartowski-Qwen2.5-0.5B-Instruct-loom": {
-  "card": "loom-fun/bartowski-Qwen2.5-0.5B-Instruct-loom",
+ "loom-fun/rippertnt-HyperCLOVAX-SEED-Text-Instruct-1.5B-loom": {
+  "card": "loom-fun/rippertnt-HyperCLOVAX-SEED-Text-Instruct-1.5B-loom",
   "live_kind": "ngram",
   "live_depth": 3,
   "choice": "none",
@@ -625,8 +769,8 @@
   "llama_n_max": null,
   "nmax_src": ""
  },
- "loom-fun/bartowski-Mellum2.1-12B-A2.5B-Thinking-loom": {
-  "card": "loom-fun/bartowski-Mellum2.1-12B-A2.5B-Thinking-loom",
+ "loom-fun/unsloth-Ornith-1.0-9B-loom": {
+  "card": "loom-fun/unsloth-Ornith-1.0-9B-loom",
   "live_kind": "none",
   "live_depth": null,
   "choice": "none",
@@ -635,6 +779,157 @@
   "llama_spec": "",
   "llama_n_max": null,
   "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3-0.6B-loom": {
+  "card": "loom-fun/unsloth-Qwen3-0.6B-loom",
+  "live_kind": "ngram",
+  "live_depth": 2,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3-30B-A3B-Instruct-2507-loom": {
+  "card": "loom-fun/unsloth-Qwen3-30B-A3B-Instruct-2507-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "the only DFlash drafter on file is for Qwen3-Coder-30B-A3B, a different model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3-4B-Instruct-2507-loom": {
+  "card": "loom-fun/unsloth-Qwen3-4B-Instruct-2507-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "the Qwen3-4B DFlash drafter was trained for Qwen3-4B, not -Instruct-2507",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3-8B-loom": {
+  "card": "loom-fun/unsloth-Qwen3-8B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/AtomicChat/Qwen3-8B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3-8B-DFlash-b16"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3-8B-DFlash.Q8_0.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/Qwen3-8B-DFlash-b16 README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
+ },
+ "loom-fun/unsloth-Qwen3-VL-4B-Instruct-loom": {
+  "card": "loom-fun/unsloth-Qwen3-VL-4B-Instruct-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3-VL-8B-Instruct-loom": {
+  "card": "loom-fun/unsloth-Qwen3-VL-8B-Instruct-loom",
+  "live_kind": "ngram",
+  "live_depth": 3,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3.5-0.8B-loom": {
+  "card": "loom-fun/unsloth-Qwen3.5-0.8B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3.5-2B-loom": {
+  "card": "loom-fun/unsloth-Qwen3.5-2B-loom",
+  "live_kind": "none",
+  "live_depth": null,
+  "choice": "none",
+  "provenance": [],
+  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
+  "llama_spec": "",
+  "llama_n_max": null,
+  "nmax_src": ""
+ },
+ "loom-fun/unsloth-Qwen3.5-35B-A3B-loom": {
+  "card": "loom-fun/unsloth-Qwen3.5-35B-A3B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/Anbeeld/Qwen3.5-35B-A3B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3.5-35B-A3B-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3.5-35B-A3B-DFlash-Q4_K_M.gguf",
+  "llama_n_max": 7,
+  "nmax_src": "z-lab/Qwen3.5-35B-A3B-DFlash README (dflash block size - 1)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99"
+ },
+ "loom-fun/unsloth-Qwen3.5-4B-loom": {
+  "card": "loom-fun/unsloth-Qwen3.5-4B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/magnitudedev/Qwen3.5-4B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3.5-4B-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3.5-4B-DFlash-Q8_0.gguf",
+  "llama_n_max": 7,
+  "nmax_src": "z-lab/Qwen3.5-4B-DFlash README (dflash block size - 1)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {hf:AtomicChat/Qwen3.5-4B-DFlash-GGUF/Qwen3.5-4B-DFlash.Q8_0.gguf} --spec-draft-n-max 7 -ngld 99",
+  "llama_note": "llama.cpp loads AtomicChat/Qwen3.5-4B-DFlash-GGUF (a conversion of the same z-lab/Qwen3.5-4B-DFlash drafter): the card's magnitudedev conversion fails to load in llama.cpp b1374/b12211"
+ },
+ "loom-fun/unsloth-Qwen3.5-9B-loom": {
+  "card": "loom-fun/unsloth-Qwen3.5-9B-loom",
+  "live_kind": "dflash",
+  "live_depth": 3,
+  "choice": "dflash",
+  "provenance": [
+   "https://huggingface.co/AtomicChat/Qwen3.5-9B-DFlash-GGUF",
+   "https://huggingface.co/z-lab/Qwen3.5-9B-DFlash"
+  ],
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "Qwen3.5-9B-DFlash.Q8_0.gguf",
+  "llama_n_max": 7,
+  "nmax_src": "z-lab/Qwen3.5-9B-DFlash README (dflash block size - 1)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 7 -ngld 99"
+ },
+ "loom-fun/unsloth-Qwen3.8-27B-UD-Q4_K_XL": {
+  "card": "loom-fun/unsloth-Qwen3.8-27B-UD-Q4_K_XL",
+  "live_kind": "mtp",
+  "live_depth": 3,
+  "choice": "mtp",
+  "provenance": [
+   "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF"
+  ],
+  "evidence": "qwen35.nextn_predict_layers=1, 4 nextn tensors (Qwen3.8-27B-UD-Q4_K_XL.gguf)",
+  "llama_spec": "--spec-type draft-mtp",
+  "llama_n_max": null,
+  "nmax_src": "llama.cpp default"
  },
  "loom-fun/unsloth-Qwen3.8-Flash-Next-loom": {
   "card": "loom-fun/unsloth-Qwen3.8-Flash-Next-loom",
@@ -649,36 +944,20 @@
   "llama_n_max": null,
   "nmax_src": "llama.cpp default"
  },
- "loom-fun/amd-Qwen3.8-27B-Quark-AWQ-MXFP4-loom": {
-  "card": "loom-fun/amd-Qwen3.8-27B-Quark-AWQ-MXFP4-loom",
-  "live_kind": "mtp",
+ "loom-fun/unsloth-gemma-4-12B-it-loom": {
+  "card": "loom-fun/unsloth-gemma-4-12B-it-loom",
+  "live_kind": "dflash",
   "live_depth": 3,
-  "choice": "mtp",
+  "choice": "dflash",
   "provenance": [
-   "https://huggingface.co/amd/Qwen3.8-27B-Quark-AWQ-MXFP4"
+   "https://huggingface.co/Anbeeld/gemma4-12B-it-DFlash-GGUF",
+   "https://huggingface.co/z-lab/gemma4-12B-it-DFlash"
   ],
-  "evidence": "safetensors header: mtp.fc, mtp.layers.0.*, mtp.norm, mtp.pre_fc_norm_* (bf16); text_config.mtp_num_hidden_layers=1",
-  "llama_spec": "",
-  "llama_n_max": null,
-  "nmax_src": "no llama.cpp baseline: llama.cpp cannot read the safetensors checkpoint; the baseline engine is vLLM ROCm (vllm_spec, depth 3 as Loom's)",
-  "baseline_engine": "none",
-  "vllm_spec": "{\"method\": \"mtp\", \"num_speculative_tokens\": 3}"
- },
- "loom-fun/unsloth-gemma-4-31B-it-qat-loom": {
-  "card": "loom-fun/unsloth-gemma-4-31B-it-qat-loom",
-  "live_kind": "assist",
-  "live_depth": 3,
-  "choice": "assist",
-  "provenance": [
-   "https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF/blob/43cc1aeb31adf47ec06a854507ce552cd9862e6f/MTP/README.md",
-   "https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-unquantized-assistant"
-  ],
-  "evidence": "drafter published for this exact model by its maker (Google's QAT assistant); GGUF = Unsloth's conversion of that release, shipped in the target's own repo (mtp-*.gguf)",
-  "note": "The Anbeeld DFlash drafters are trained for the non-QAT target (another model, rule 1): measured for comparison only, never the card's choice.",
-  "drafter_file": "mtp-gemma-4-31B-it.gguf",
-  "llama_n_max": 4,
-  "nmax_src": "unsloth/gemma-4-31B-it-qat-GGUF MTP/README.md (--spec-draft-n-max 4)",
-  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} --spec-draft-n-max 4 -ngld 99"
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "gemma4-12B-it-DFlash-Q4_K_M.gguf",
+  "llama_n_max": 16,
+  "nmax_src": "Anbeeld/gemma4-12B-it-DFlash-GGUF README (--spec-draft-n-max)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 16 -ngld 99"
  },
  "loom-fun/unsloth-gemma-4-26B-A4B-it-qat-loom": {
   "card": "loom-fun/unsloth-gemma-4-26B-A4B-it-qat-loom",
@@ -696,28 +975,77 @@
   "nmax_src": "unsloth/gemma-4-26B-A4B-it-qat-GGUF MTP/README.md (--spec-draft-n-max 4)",
   "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} --spec-draft-n-max 4 -ngld 99"
  },
- "loom-fun/unsloth-Qwen3.8-27B-UD-Q4_K_XL": {
-  "card": "loom-fun/unsloth-Qwen3.8-27B-UD-Q4_K_XL",
-  "live_kind": "mtp",
+ "loom-fun/unsloth-gemma-4-31B-it-loom": {
+  "card": "loom-fun/unsloth-gemma-4-31B-it-loom",
+  "live_kind": "dflash",
   "live_depth": 3,
-  "choice": "mtp",
+  "choice": "dflash",
   "provenance": [
-   "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF"
+   "https://huggingface.co/Anbeeld/gemma-4-31B-it-DFlash-GGUF",
+   "https://huggingface.co/z-lab/gemma-4-31B-it-DFlash"
   ],
-  "evidence": "qwen35.nextn_predict_layers=1, 4 nextn tensors (Qwen3.8-27B-UD-Q4_K_XL.gguf)",
-  "llama_spec": "--spec-type draft-mtp",
-  "llama_n_max": null,
-  "nmax_src": "llama.cpp default"
+  "evidence": "drafter published for this exact model by Z-Lab; GGUF = conversion of that release",
+  "drafter_file": "gemma4-31b-it-dflash-Q4_K_M.gguf",
+  "llama_n_max": 15,
+  "nmax_src": "z-lab/gemma-4-31B-it-DFlash README (num_speculative_tokens)",
+  "llama_spec": "--spec-type draft-dflash --spec-draft-model {drafter} --spec-draft-n-max 15 -ngld 99"
  },
- "loom-fun/jdopensource-JoyAI-LLM-Flash-loom": {
-  "card": "loom-fun/jdopensource-JoyAI-LLM-Flash-loom",
+ "loom-fun/unsloth-gemma-4-31B-it-qat-loom": {
+  "card": "loom-fun/unsloth-gemma-4-31B-it-qat-loom",
+  "live_kind": "assist",
+  "live_depth": 3,
+  "choice": "assist",
+  "provenance": [
+   "https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF/blob/43cc1aeb31adf47ec06a854507ce552cd9862e6f/MTP/README.md",
+   "https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-unquantized-assistant"
+  ],
+  "evidence": "drafter published for this exact model by its maker (Google's QAT assistant); GGUF = Unsloth's conversion of that release, shipped in the target's own repo (mtp-*.gguf)",
+  "note": "The Anbeeld DFlash drafters are trained for the non-QAT target (another model, rule 1): measured for comparison only, never the card's choice.",
+  "drafter_file": "mtp-gemma-4-31B-it.gguf",
+  "llama_n_max": 4,
+  "nmax_src": "unsloth/gemma-4-31B-it-qat-GGUF MTP/README.md (--spec-draft-n-max 4)",
+  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} --spec-draft-n-max 4 -ngld 99"
+ },
+ "loom-fun/unsloth-gemma-4-E2B-it-loom": {
+  "card": "loom-fun/unsloth-gemma-4-E2B-it-loom",
+  "live_kind": "assist",
+  "live_depth": 2,
+  "choice": "assist",
+  "provenance": [
+   "https://huggingface.co/AtomicChat/gemma-4-E2B-it-assistant-GGUF",
+   "https://huggingface.co/google/gemma-4-E2B-it-assistant"
+  ],
+  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
+  "drafter_file": "gemma-4-E2B-it-assistant.Q8_0.gguf",
+  "llama_n_max": null,
+  "nmax_src": "not stated: llama.cpp default",
+  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} -ngld 99"
+ },
+ "loom-fun/unsloth-gemma-4-E4B-it-loom": {
+  "card": "loom-fun/unsloth-gemma-4-E4B-it-loom",
+  "live_kind": "assist",
+  "live_depth": 3,
+  "choice": "assist",
+  "provenance": [
+   "https://huggingface.co/AtomicChat/gemma-4-E4B-it-assistant-GGUF",
+   "https://huggingface.co/google/gemma-4-E4B-it-assistant"
+  ],
+  "evidence": "drafter published for this exact model by its maker; GGUF = conversion of that release",
+  "drafter_file": "gemma-4-E4B-it-assistant.Q8_0.gguf",
+  "llama_n_max": null,
+  "nmax_src": "not stated: llama.cpp default",
+  "llama_spec": "--spec-type draft-mtp --spec-draft-model {drafter} -ngld 99"
+ },
+ "loom-fun/unsloth-gpt-oss-20b-loom": {
+  "card": "loom-fun/unsloth-gpt-oss-20b-loom",
   "live_kind": "none",
   "live_depth": null,
   "choice": "none",
   "provenance": [],
-  "evidence": "no MTP head in the GGUF; no drafter from the model maker or Z-Lab for this exact model",
-  "llama_spec": "",
+  "evidence": "z-lab/gpt-oss-20b-DFlash exists but no llama.cpp-loadable GGUF upstream (Anbeeld repo has no .gguf files)",
+  "drafter_file": null,
   "llama_n_max": null,
-  "nmax_src": ""
+  "nmax_src": "",
+  "llama_spec": ""
  }
 }

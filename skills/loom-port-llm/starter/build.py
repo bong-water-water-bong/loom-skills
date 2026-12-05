@@ -1,7 +1,7 @@
 """Builds a loom-serve package for a dense GGUF LLM from its LLM_CONFIG json.
 
 usage: python build.py CONFIG.json PACKAGE_DIR --tokenizer TOKENIZER.json
-           [--context N] [--pool N] [--memory-gib auto] [--prefill 1024] [--rows 4] [--max-tokens 4096] [--model-id ID]
+           [--context N] [--pool N] [--memory-gib auto] [--prefill 1024] [--rows 4] [--max-tokens 65536] [--model-id ID]
 
 --context defaults to the model's native context (cfg context_length, up to the kernels' 262144) and
 --pool (KV positions shared by all rows) to context + max(64k, context/4), both reduced to fit --memory-gib.
@@ -48,7 +48,10 @@ ap.add_argument("--prefill-device", action="append", default=[], metavar="DEVICE
                 help="--prefill-r9700 for any registry device (repeat): a preset `<preset><device preset suffix>` with prefill_capacity N "
                      "(default: cfg['prefill_capacity_device'] {device: N}); --prefill-r9700 N is --prefill-device radeon-r9700=N")
 ap.add_argument("--rows", type=int, default=4, help="initial resident rows (grows on demand); c4 benchmarks need >= 4")
-ap.add_argument("--max-tokens", type=int, default=4096, help="default completion length when a request sets none")
+ap.add_argument("--max-tokens", type=int, default=65536, help="default completion length when a request sets none. "
+                "65536 is what loom-fun's published packages carry: 4096 cost about 14 %% of decode at 32k context "
+                "(engine#3750). A preset that cannot hold it and a prompt writes less (catalog.preset_max_tokens): "
+                "loom-serve refuses a request whose prompt plus max_tokens exceeds the preset's context")
 ap.add_argument("--temperature", type=float, default=0.0, help="default sampling temperature when a request sets none (0 = greedy)")
 ap.add_argument("--top-p", type=float, default=1.0, help="default top_p when a request sets none")
 ap.add_argument("--top-k", type=int, default=0, help="default top_k when a request sets none (0 = up to 64 candidates)")
@@ -74,6 +77,13 @@ if not chat:
 missing = [k for k in ("generation_prompt_plain", "call_format", "tool_item_prefix", "history_think_scope") if k not in chat]
 if missing:
     sys.exit(f"chat block lacks {missing}: regenerate it with inspect_gguf.py / chat_probe.py")
+# minicpm is declared at review, not derived (the GGUF's template prints <tool_call>): a reviewer who sets call_format and
+# calls_open / calls_close leaves call_marker at the hermes <tool_call>, so output_next never sees the family's call and
+# every tool call reads as plain text (engine#3747 probe, Playable1). chat_probe.py sets call_marker = calls_open whenever it
+# derives minicpm; the declared path gets the same here.
+if chat.get("call_format") == "minicpm" and chat.get("calls_open") and chat.get("call_marker", "<tool_call>") == "<tool_call>":
+    chat["call_marker"] = chat["calls_open"]
+    print(f"chat: call_format minicpm: call_marker set to calls_open {chat['calls_open']!r} (was <tool_call>)")
 KERNEL_CONTEXT, KERNEL_POOL = 262144, 1048576   # KERNEL_POOL: the pool the workspace probe (program_scratch) folds with
 POOL_MAX = 2147483584   # the kernels' `llm.pool` range (config.decl @llm.pool in gen_llm.py); the SDK sizes the pool itself from --memory_bytes
 # Speculative decoding is on by default when the checkpoint carries a drafter (the loom-kb `speculative` topic (`kb.py route --topic speculative`)).
@@ -186,6 +196,15 @@ def program_scratch(path, tokens, spans):
 
 pkg = os.path.abspath(a.package)
 os.makedirs(os.path.join(pkg, "program"), exist_ok=True)
+# engine#3753-A: this build regenerates every program below, and split_library.py re-creates program/llm_kernels_N.loom
+# at the end. Anything an earlier build left behind sits next to the fresh (unsplit) llm.loom and makes
+# dual_target.apply_dir see one kernel defined twice — a rebuild that has to be cleaned by hand, as root, or it fails.
+for _stale in sorted(glob.glob(os.path.join(pkg, "program", "llm_kernels_*.loom"))):
+    try:
+        os.remove(_stale)
+    except OSError as _e:
+        sys.exit(f"build.py: cannot remove {_stale} left by an earlier build ({_e}): this build runs as "
+                 f"{os.geteuid()}; remove program/llm_kernels_*.loom and retry")
 os.makedirs(os.path.join(pkg, "parameter"), exist_ok=True)
 
 # 1. Kernel library + command program (first: its scratch counts in the memory budget below).
@@ -748,7 +767,11 @@ def chat_variants(text):
 
 
 B = lambda v: "true" if v else "false"
-CALL_FORMATS = {"none": 0, "hermes": 1, "qwen_xml": 2, "glm": 3, "pythonic": 4, "json": 5}   # none: chat-only (patch_no_tools); json: patch_json_chat
+CALL_FORMATS = {"none": 0, "hermes": 1, "qwen_xml": 2, "glm": 3, "pythonic": 4, "json": 5, "minicpm": 6}
+#   none: chat-only (patch_no_tools); json: patch_json_chat
+#   minicpm: Hermes' JSON call in the model family's own tags (chat.calls_open / calls_close: MiniCPM and Playable
+#   <function-call>, MiniCPM-o <response>), one tagged block per call and no list wrapper around several calls
+#   (engine#3747).
 # A chat format the generic control functions can't express (Glimmer's ATEM channels, Gemma 4): the kit
 # ships chat/<call_format>.loom, whose public chat functions replace the generic ones (renamed
 # @generic_<fn>, still callable), and optionally chat/<call_format>_rodata.json with its string constants.
@@ -978,12 +1001,22 @@ card = {
         "tokenizers": {"text": "tokenizer.json"}}}}},
     "presets": {"chat": {"service": "chat", "variant": "gguf", "programs": "source", "execution": {
         "rows": a.rows, "context_capacity": a.context,
-        "prefill_capacity": a.prefill, "max_tokens": a.max_tokens}}},
+        "prefill_capacity": a.prefill, "max_tokens": catalog.preset_max_tokens(a.max_tokens, a.context)}}},
 }
 if DRAFT:
     ex = card["presets"]["chat"]["execution"]
     card["presets"]["chat"]["execution"] = build_draft.card_execution(ex, DRAFT)
     card = build_draft.card_drafter(card, pkg, DRAFT)
+    # engine#3729: per-workload draft depths (cfg drafter.presets from tune.py TUNE_PRESETS=1, each proven exact and
+    # concurrent there): the same programs at another execution.draft_depth, as named presets chat-<workload>. hrx-loom
+    # 0.3.0 fixes the depth per preset and serves one preset per loom-serve process, so a deployment picks by name.
+    for _wl, _d in ((cfg.get("drafter") or {}).get("presets") or {}).items():
+        if _wl not in ("code", "long") or not isinstance(_d, int) or not 1 <= _d <= 7:
+            sys.exit(f"cfg drafter.presets: {_wl}={_d!r} (workloads code/long, depth 1-7)")
+        import copy
+        _alt = copy.deepcopy(card["presets"]["chat"])
+        _alt["execution"]["draft_depth"] = _d
+        card["presets"][f"chat-{_wl}"] = _alt
 if cfg.get("vision"):
     if SAFETENSORS and cfg["vision"].get("source") == "safetensors":   # the tower is read from the checkpoint's own files
         cfg["vision"] = dict(cfg["vision"], parameter_files=[os.path.basename(p) for p in GGUF_PARTS])
@@ -1023,8 +1056,9 @@ bench["model_id"] = card["model"]["id"]
 bench["draft"] = DRAFT
 # What generated the programs (kit_source.py): the loom-skills commit of this kit and the Loom SDK. The model card
 # shows them; a kit made by apply_example.sh carries the commit in KIT_SOURCE.
-from kit_source import SDK_PIN, generator_stamp  # noqa: E402
+from kit_source import SDK_PIN, generator_stamp, verify_sdk  # noqa: E402
 bench["generator"] = generator_stamp()
+verify_sdk()   # the environment must satisfy the pin before the package names it (engine#3749)
 bench["sdk"] = dict(SDK_PIN)   # the SDK these programs need (loom-setup/scripts/sdk_pin.py reads it; a pin-less package means 0.1.0)
 if RESOLVED["dirty"]:   # registered choices the caller set in the environment: not reproducible from the knowledge base
     bench["generator"]["dirty_choices"] = RESOLVED["dirty"]

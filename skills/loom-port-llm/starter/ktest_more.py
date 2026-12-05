@@ -30,6 +30,23 @@ def _rms(v, eps):
     return v / np.sqrt((v * v).mean(-1, keepdims=True) + eps)
 
 
+def _launch_abi(text):
+    """The kernel's declared launch parameters, [(name, type)] in declaration order, or None when the text has no
+    `} launch(...)` clause. A case lays its arguments out in this order, so the launch can never disagree with the ABI:
+    gen_moe.combine's shared-gate variant (shared_gated: `%wts: buffer, %sg: buffer, %y: buffer`) takes one argument
+    more than the plain one, and a case written for the plain arity is a STRUCTURE/013 error for the whole file."""
+    m = re.search(r"\}\s*launch\(([^)]*)\)\s*(?:->\s*\([^)]*\)\s*)?\{", text)
+    if not m:
+        return None
+    params = []
+    for part in m.group(1).split(","):
+        name, _, ty = part.strip().partition(":")
+        if not name.startswith("%") or not ty.strip():
+            return None
+        params.append((name[1:].strip(), ty.strip()))
+    return params
+
+
 def post_add_norm_case(save, rng, k, scaled):
     """g_post_add_norm[_s]: x += rmsnorm(y) * w_post (post norms; else x += y), x *= the layer scale for _s; h = rmsnorm(x) * w_next."""
     H = int(_const(k, "count"))
@@ -112,14 +129,43 @@ def moe_wscale_case(save, rng, k):
 
 
 def moe_combine_case(save, rng, k):
-    """g_moe_combine: y = sum_k wts[k] * ys[k] (the experts' outputs)."""
+    """g_moe_combine: y = sum_k wts[k] * ys[k] (the experts' outputs). The arguments follow the kernel's own launch ABI:
+    with a shared gate (gen_moe.shared_gated) it also takes %sg per token and the kernel starts from the shared experts'
+    output already in y, so y = sg * y + sum_k (accumulating); without one, y = sum_k."""
+    abi = _launch_abi(k)
+    if not abi:
+        return None
+    names = [n for n, _ in abi]
+    if len(names) != len(set(names)) or set(names) - {"tokens_arg", "t", "tokens", "ys", "wts", "sg", "y"} \
+            or names[-1] != "y" or any(ty != ("index" if n in ("tokens_arg", "t", "tokens") else "buffer") for n, ty in abi):
+        return None   # a launch ABI this case does not model: leave the kernel untested rather than launch it wrong
+    gate = "sg" in names
+    accum = "%y_old" in k
     KU, W = _view(k, "ys")
     T = 3
     ys = rng.standard_normal((T, KU, W)).astype(np.float32)
     wts = rng.random((T, KU)).astype(np.float32)
-    y = (wts[:, :, None].astype(np.float64) * ys).sum(1).astype(np.float32)
+    sg = rng.random(T).astype(np.float32)                                              # a shared gate is a sigmoid: (0, 1)
+    y0 = rng.standard_normal((T, W)).astype(np.float32) if accum else np.zeros((T, W), np.float32)   # shared experts' output in y
+    y = (wts[:, :, None].astype(np.float64) * ys).sum(1)
+    if accum:
+        scale = sg[:, None].astype(np.float64) if gate else np.float64(1.0)
+        y = y + scale * y0
+    y = y.astype(np.float32)
     c = _Case("moe_combine", save)
-    c.launch("g_moe_combine", ["%t"], [c.lit("t", T), c.inp("ys", ys), c.inp("wts", wts), c.out("y", y, close="1.0e-5")])
+    args = []
+    for name in names:
+        if name == "ys":
+            args.append(c.inp("ys", ys))
+        elif name == "wts":
+            args.append(c.inp("wts", wts))
+        elif name == "sg":
+            args.append(c.inp("sg", sg))
+        elif name == "y":
+            args.append(c.out("y", y, init=y0, close="1.0e-5"))
+        else:
+            args.append(c.lit("t", T))
+    c.launch("g_moe_combine", ["%t"], args)
     return c.text()
 
 

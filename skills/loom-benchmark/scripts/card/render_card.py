@@ -61,6 +61,15 @@ def hf(repo):
     return f"[{repo}]({HF}/{repo})"
 
 
+def ckpt_ref(c):
+    """The checkpoint as the card's prose names it: linked when the package records its origin (model.json's @origin),
+    else the file it holds with the reason the repo is unknown (a starter build names its weights by local path:
+    card_lib.checkpoint_from_config, engine#3751)."""
+    if c.get("repo"):
+        return f"{hf(c['repo'])} (`{c['file']}`)"
+    return f"`{c['file']}` (the package records no checkpoint origin)"
+
+
 def short(sha):
     return f"`{sha[:7]}`"
 
@@ -542,7 +551,23 @@ def gpu_line(info, g):
         return f"{GPUS[g]['name']} ({gpu_arch(g)}): not a target of this package, not measured: {dev['reason']}"
     if not has_runner(g):   # no DevLab runner is registered for the device: it cannot be measured, so the card does not claim to serve it
         return f"{GPUS[g]['name']} ({gpu_arch(g)}): not measured (no runner for this GPU yet)."
+    if dev.get("gates"):   # gate-only evidence: nothing was ever measured here, so the card must not read as a pending re-measurement
+        return (f"{GPUS[g]['name']} ({gpu_arch(g)}): no performance has been measured on this device. "
+                f"The correctness gates below were run; there are no throughput numbers.")
     return f"{GPUS[g]['name']} ({gpu_arch(g)}): the results for this package are not yet re-measured."
+
+
+def has_performance(info, g):
+    """Whether the card records a performance measurement for this GPU: a session, or a further baseline's session
+    (an XSJ lab card can measure llama.cpp builds only, with no Loom session). No session at all: nothing was
+    measured, so the card has no numbers and no measurement source to name (engine#3756)."""
+    perf = gpu_view(info, g).get("performance") or {}
+    return bool(perf.get("sessions") or perf.get("baselines"))
+
+
+def no_perf_line(g):
+    """The line of a GPU whose card records no performance session: no table, no runner, no provenance (engine#3756)."""
+    return f"{GPUS[g]['name']} ({gpu_arch(g)}): no performance measurement has been made on this GPU yet."
 
 
 def single_layout(info):
@@ -582,14 +607,21 @@ def chat_request(model, feats):
 
 
 
-def quickstart_flag_notes(fetch, serve):
-    """Explain only the flags present in this GPU's emitted commands."""
+def _has_sessions(info, g):
+    """Whether this GPU's card records any performance session (the flag note must not imply measurements that do not exist)."""
+    return bool((((info.get("devices") or {}).get(g) or {}).get("performance") or {}).get("sessions"))
+
+
+def quickstart_flag_notes(fetch, serve, measured=True):
+    """Explain only the flags present in this GPU's emitted commands. measured=False (no performance sessions on this
+    GPU): never claim "the card's performance measurements use this setting" on a card that has no measurements."""
     args = shlex.split(fetch) + shlex.split(serve)
     notes = []
     if "--materialize=copy" in args:
         notes.append("`--materialize=copy` puts copies of the fetched package files in the output directory.")
     if any(a.startswith("--device=") and "completion_spin_ns=4294967295" in a for a in args):
-        notes.append("`completion_spin_ns=4294967295` enables active waiting for GPU completions (uses CPU while GPU work is in flight); the card's performance measurements use this setting.")
+        notes.append("`completion_spin_ns=4294967295` enables active waiting for GPU completions (uses CPU while GPU work is in flight)"
+                     + ("; the card's performance measurements use this setting." if measured else "."))
     if "--pool_backing=fixed" in args:
         notes.append("`--pool_backing=fixed` commits the preset's memory pool up front instead of growing elastic backing.")
     if any(a.startswith("--memory_bytes=") for a in args):
@@ -628,6 +660,13 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
     """One GPU's performance table, methodology and footnotes (appended to L). ctx: the tokens per request that GPU serves."""
     kind = facts["kind"]
     view = gpu_view(info, g)
+    measured = has_performance(info, g)
+    # No performance session: gate-only evidence. A table of dashes plus "Measured on AMD DevLab Dispatch … (devlab-perf
+    # jobs)" names a measurement source the card does not have, so say what is true and name none (engine#3756). An XSJ
+    # card keeps its methodology: the lab run it names did measure its gates, and it says the timings are not recorded.
+    if not measured and not xsj_enabled(g):
+        L += [no_perf_line(g), ""]
+        return
     sources, perf = info["sources"], view.get("performance") or {"baseline": {"name": "llama.cpp", "version": None, "args": None}, "sessions": []}
     base, sessions = perf["baseline"], perf["sessions"]
     bname = base["name"]
@@ -645,9 +684,9 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
     extra = dict(sorted((perf.get("baselines") or {}).items(), key=lambda kv: kv[1]["baseline"]["name"] != "llama.cpp"))   # llama.cpp backends first
     xnames = {b: column_name(b, x) for b, x in extra.items()}
     margin_label = "margin vs best llama.cpp" if bname == "llama.cpp" else "margin"
-    L += [f"| metric | {bname} | Loom | {margin_label} | roofline | Loom % of roofline "
-          + "".join(f"| {n} " for n in xnames.values()) + "|",
-          "|---|---|---|---|---|---|" + "---|" * len(extra)]
+    T = [f"| metric | {bname} | Loom | {margin_label} | roofline | Loom % of roofline "
+         + "".join(f"| {n} " for n in xnames.values()) + "|",
+         "|---|---|---|---|---|---|" + "---|" * len(extra)]
 
     def marked(key, v, i, stale_keys):
         """A value with its session's footnote mark (sessions other than the primary one) and the stale mark."""
@@ -662,7 +701,7 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
     for key, label in METRICS:
         if not metric_applies(key, kind, feats, view, ctx):
             cell = FIT if beyond_context(view, key, ctx, native_context(feats)) else "n/a"
-            L.append(f"| {label} |" + f" {cell} |" * (5 + len(extra)))
+            T.append(f"| {label} |" + f" {cell} |" * (5 + len(extra)))
             continue
         m, i = shown.get(key, ({"loom": None, "baseline": None}, None))
         loom = marked(key, m.get("loom"), i, stale)
@@ -675,8 +714,10 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
                 above.append(ABOVE)
             cells = " | ".join([num(key, ceiling), pct(m.get('loom'), ceiling) + (f" {ABOVE}" if over100 else "")]
                                + [num(key, x['session']['metrics'].get(key, {}).get('baseline')) for x in extra.values()])
-        L.append(f"| {label} | {num(key, m.get('baseline'))} | {loom} | "
+        T.append(f"| {label} | {num(key, m.get('baseline'))} | {loom} | "
                  f"{MISSING if key == 'spec_acceptance' else margin(m.get('loom'), margin_baseline(key, m, base, extra))} | {cells} |")
+    if measured:   # no session: no table of dashes (an XSJ card's baselines keep their columns instead)
+        L += T
 
     def runs_of(keys, med):
         vals = set()
@@ -735,6 +776,14 @@ def perf_section(L, info, facts, feats, d, g, here, ctx):
            if xsj else
            f"- Measured on {device_text(psrc['device'])}, a named machine (this GPU has no DevLab runner); both engines ran on it."
            if machine else f"- Measured on AMD DevLab Dispatch {GPUS[g]['runner']} runners (`devlab-perf` jobs); runners differ between sessions.")]
+    # The box is shared. A row taken beside another lane is a floor, not a quiet-machine number -- say which.
+    ld = ((sessions[primary].get("load") if primary is not None else None) or {})
+    if ld.get("cores"):
+        busy = max(ld.get("start") or 0, ld.get("end") or 0) > max(2, ld["cores"] / 8)
+        L.append(f"- Box load: load average {ld.get('start')} at the start and {ld.get('end')} at the end of the "
+                 f"session, on {ld['cores']} cores" + ("; other lanes were working, so these rows are a floor rather "
+                                           "than a quiet-machine number." if busy else
+                                           "; the box was effectively idle."))
     if bname == "llama.cpp":
         L.append("- Margin vs best llama.cpp: (Loom / max(ROCm, Vulkan) - 1) × 100 %, using the available measured "
                  "tokens/s for each row on this GPU. With only one valid backend, that backend is used; with neither, "
@@ -812,8 +861,9 @@ def render(d):
     output = card.get("output") or facts["output"] or facts["name"]
     native = native_context(feats)
 
-    # The package (its Loom programs and card) is MIT; the weights keep the checkpoint's license (base_model).
-    L = ["---", f"base_model: {c['repo']}", "license: mit"]
+    # The package (its Loom programs and card) is MIT; the weights keep the checkpoint's license (base_model). A
+    # derived checkpoint (card_lib.checkpoint_from_config: the package records no origin) names no base model.
+    L = ["---", *([f"base_model: {c['repo']}"] if c.get("repo") else []), "license: mit"]
     tags = derived_tags(feats, named) + [t for t in card.get("tags") or [] if t not in derived_tags(feats, named)]
     st = c["file"].endswith(".safetensors")   # an HF safetensors checkpoint (inspect_safetensors.py), not a GGUF
     if st:
@@ -825,10 +875,10 @@ def render(d):
     where = (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) if names else GPUS[DEFAULT_GPU]["name"]
     L += [f"# {facts['name']}{quant} for AMD Loom", "",
           f"A [Loom]({LOOM_URL}) package (`.loom` programs and a `model.json` card) for the unmodified {'safetensors' if st else 'GGUF'} checkpoint "
-          f"{hf(c['repo'])} (`{c['file']}`), generated on an {where} with the "
+          f"{ckpt_ref(c)}, generated on an {where} with the "
           f"[loom-skills]({SKILLS_URL}) workflow. {LEARN_MORE}" if solo or len(named) < 2 else
           f"A [Loom]({LOOM_URL}) package (`.loom` programs and a `model.json` card) for the unmodified {'safetensors' if st else 'GGUF'} checkpoint "
-          f"{hf(c['repo'])} (`{c['file']}`), for the {where} GPUs, generated with the "
+          f"{ckpt_ref(c)}, for the {where} GPUs, generated with the "
           f"[loom-skills]({SKILLS_URL}) workflow. {LEARN_MORE}", ""]
 
     pin = required_sdk(facts, versions, sources)
@@ -896,7 +946,8 @@ def render(d):
     request = chat_request(load_package(d)["model"], feats) if kind == "chat" else []
     if len(serving) == 1:
         L += ["## Quick start", "", "```bash", *install, fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare), "```", ""]
-        L += quickstart_flag_notes(fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare)) + [""]
+        L += quickstart_flag_notes(fetch_for(serving[0]), serve_command(info, facts, feats, serving[0], output, bare),
+                                             measured=_has_sessions(info, serving[0])) + [""]
         if stock_line(serving[0]):
             L += [stock_line(serving[0]), ""]
     else:   # one collapsed block per GPU, each self-contained: install, fetch with that GPU's preset, serve with that GPU's flags
@@ -904,7 +955,8 @@ def render(d):
         for g in serving:
             L += ["<details>", f"<summary>{html.escape(gpu_label(g), quote=False)}</summary>", "",
                   "```bash", *install, fetch_for(g), serve_command(info, facts, feats, g, output, bare), "```", ""]
-            L += quickstart_flag_notes(fetch_for(g), serve_command(info, facts, feats, g, output, bare)) + [""]
+            L += quickstart_flag_notes(fetch_for(g), serve_command(info, facts, feats, g, output, bare),
+                                            measured=_has_sessions(info, g)) + [""]
             for line in (served_context_line(g, True), stock_line(g)):   # GPU-specific startup notes precede the request example
                 if line:
                     L += [line, ""]
@@ -937,8 +989,10 @@ def render(d):
 
     # ---- performance
     first = next(iter(live), None)
+    measured = any(has_performance(info, g) for g in gpus)
     bname = ((info["devices"][first].get("performance") or {}).get("baseline") or {}).get("name", "llama.cpp") if first else "llama.cpp"
-    L += [f"## Performance vs {bname}", ""]
+    # no performance session on any GPU: nothing was measured, so no table and no baseline to compare against (engine#3756)
+    L += [f"## Performance vs {bname}" if measured else "## Performance", ""]
     if solo:
         perf_section(L, info, facts, feats, d, live[0], here, gpu_context(info, live[0], native))
     else:
@@ -1036,7 +1090,8 @@ def render(d):
     for role, x in (("checkpoint", c), ("drafter", facts["drafter"]), ("projector", facts["projector"])):
         if x:
             rev = f" @ `{x['revision'][:7]}`" if x["revision"] else ""
-            L.append(f"- {role}: {hf(x['repo'])}{rev}, `{x['file']}`")
+            src = hf(x["repo"]) if x.get("repo") else "the package records no origin for it"
+            L.append(f"- {role}: {src}{rev}, `{x['file']}`")
     paused, steps = info.get("status") == "paused", [f"- {x}" for x in info.get("next_steps") or []]
     if paused or steps:   # last: what would be done if work continued
         L += ["", "## Next steps", ""]
@@ -1062,9 +1117,10 @@ def local_power_gpus(info, gpus):
     return out
 
 
-def method_text(gpus, aggs=(None,), engine="llama.cpp", checkpoint="GGUF", local=()):
+def method_text(gpus, aggs=(None,), engine="llama.cpp", checkpoint="GGUF", local=(), measured=True):
     """The report's method bullets; the runner is the one GPU's (the same text a one-GPU card always had). aggs: the
-    "aggregate" of every session shown (None: the mean of its runs, recorded before the median rule)."""
+    "aggregate" of every session shown (None: the mean of its runs, recorded before the median rule). measured: whether
+    the card records any performance session; without one, no bullet may name a measurement source (engine#3756)."""
     aggs = set(aggs)
     value = ("the card shows the median over the sessions of each session's median sample (a session without an \"aggregate\" "
              "key was measured as the mean of its runs: its row says so)" if aggs == {"median"} else
@@ -1094,7 +1150,7 @@ def method_text(gpus, aggs=(None,), engine="llama.cpp", checkpoint="GGUF", local
                         "power.")
     if xsj:
         origins.append(f"- The {', '.join(xsj)} measurements record the XSJ lab run ID, leased host, hardware, SDK and package program digest.")
-    return [
+    perf_bullets = [
     "- `perf.py` (loom-benchmark) sends real-text requests: a short prompt for decode, decode after 2k and 32k tokens "
     "of context, and prefill of documents of about 1k, 2k, 8k, 16k and 32k tokens. Each run gives one value per "
     f"metric; {value}.",
@@ -1104,6 +1160,12 @@ def method_text(gpus, aggs=(None,), engine="llama.cpp", checkpoint="GGUF", local
     + ("llama.cpp rates come from its server-side `timings`." if engine == "llama.cpp" else f"{engine} rates are timed by the client the same way."),
     *origins,
     "- Drafted tokens accepted is the `spec` gate's count: accepted over proposed draft tokens across its requests.",
+    ] if measured else [
+    "- No performance measurement has been made for this package yet: `info.json` records no performance session, so "
+    "there are no throughput values to explain and no measurement source to name.",
+    ]
+    return [
+    *perf_bullets,
     "- Gates are loom-benchmark's `gates.sh` at the LEVEL shown; DevLab runs are the nightly-gates workflow on AMD "
     "DevLab Dispatch.",
     "- Roofline: per metric, the rate at the hardware limit computed from the " + ("GGUF's" if checkpoint == "GGUF" else "checkpoint's") + " tensors by loom-roofline "
@@ -1241,20 +1303,21 @@ def render_report(d):
          "## Setup", "",
          f"- Package: this repository. Programs generated by loom-skills {skills_text(facts['generator'], versions)} with "
          f"hrx-loom {package_sdk(facts['generator'], versions)}.",
-         f"- Checkpoint: {hf(c['repo'])}" + (f" @ `{c['revision']}`" if c["revision"] else "") + f", `{c['file']}`"
+         (f"- Checkpoint: {hf(c['repo'])}" + (f" @ `{c['revision']}`" if c["revision"] else "") + f", `{c['file']}`"
+          if c.get("repo") else f"- Checkpoint: `{c['file']}`, the package records no checkpoint origin")
          + (f", sha256 `{c['sha256']}`" if c["sha256"] else "") + "."]
     if facts["drafter"]:
         x = facts["drafter"]
         L.append(f"- Drafter: {hf(x['repo'])}" + (f" @ `{x['revision']}`" if x["revision"] else "") + f", `{x['file']}`; "
                  f"Loom speculative decoding {drafting(facts['spec'])}.")
-    if solo:
+    sessions = [s for g in live for s in (gpu_view(info, g).get("performance") or {}).get("sessions", [])]
+    if solo and sessions:
         perf = gpu_view(info, live[0]).get("performance") or {"baseline": {"name": "llama.cpp", "version": None, "args": None}}
         L.append(base_line(perf["baseline"]))
     L += ["- Programs measured: the sha256 below is card_lib.programs_sha256, over `program/*.loom` without each file's "
           "first-line generator comment.", "",
-          "## Method", "", *method_text(live, [s.get("aggregate") for g in live
-                                                    for s in (gpu_view(info, g).get("performance") or {}).get("sessions", [])],
-                                       *engine_of(info, live, facts), local_power_gpus(info, live)), ""]
+          "## Method", "", *method_text(live, [s.get("aggregate") for s in sessions],
+                                       *engine_of(info, live, facts), local_power_gpus(info, live), measured=bool(sessions)), ""]
     if solo:
         report_gpu(L, info, facts, live[0], here, "##", True)
     else:

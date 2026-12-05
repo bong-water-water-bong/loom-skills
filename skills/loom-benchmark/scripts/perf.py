@@ -46,6 +46,7 @@ nothing (each engine's default: the behaviour before this flag). The setting is 
 """
 import argparse
 import json
+import os
 import random
 import time
 
@@ -120,7 +121,9 @@ def run(content, max_tokens):
 
 
 ESSAY = "Write a detailed 300-word essay about the history of the printing press."
-out = {"label": a.label, "kind": a.kind, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "thinking": a.thinking}
+out = {"label": a.label, "kind": a.kind, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "thinking": a.thinking,
+       # the box is shared: a row measured beside another lane is not the same row. Record what it was.
+       "cores": os.cpu_count(), "load1_start": round(os.getloadavg()[0], 2)}
 nonce = str(time.time())
 # warm-up (untimed): the first timed request's own shape, another nonce (no prefix-cache hit on the timed prompt)
 out["warmup_decode_tps"] = round(run(f"[warm-up {nonce}] " + ESSAY, 300)[2], 2)
@@ -232,6 +235,7 @@ else:
 for k, v in list(out.items()):
     if isinstance(v, float):
         out[k] = round(v, 2)
+out["load1_end"] = round(os.getloadavg()[0], 2)
 print(json.dumps(out))
 with open(a.log, "a") as f:
     f.write(json.dumps(out) + "\n")

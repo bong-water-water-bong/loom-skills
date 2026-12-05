@@ -18,6 +18,7 @@ usage: python chat_probe.py TEMPLATE_SOURCE [OUT.json]
 """
 import datetime
 import json
+import re
 import sys
 
 import jinja2
@@ -585,6 +586,9 @@ def derive(template_text, bos="", eos=""):
         two = two[:at] + "ASSTPROBE1" + two[at:]
         notes.append("an assistant turn with tool calls renders no content")
     turn = two[two.index("ASSTPROBE1"):]
+    # A JSON call inside a tag pair other than <tool_call> (MiniCPM: <function-call>{...}</function-call>,
+    # MiniCPM-o: <response>{...}</response>): call_format "minicpm", the tags kept in calls_open / calls_close.
+    tagged = re.search(r"<([A-Za-z][\w.-]*)>\s*\{\"name\": \"get_weather\"", turn)
     if "get_weather(city=" in turn:
         # Pythonic calls (LFM2): <|tool_call_start|>[f(a='x', b=3), g()]<|tool_call_end|>
         chat["call_format"] = "pythonic"
@@ -602,6 +606,12 @@ def derive(template_text, bos="", eos=""):
         after_calls = turn[close_at + len(chat["calls_close"]):]
         two = "ASSTPROBE1" + after_calls  # tool-response framing below
         end2 = len("ASSTPROBE1")
+    elif tagged and tagged.group(1) != "tool_call":
+        # The same JSON object as Hermes, wrapped in the model family's own tags; each call carries its own
+        # pair, so the whole tagged block is one call (no list opener/closer around all of them).
+        chat["call_format"] = "minicpm"
+        chat["calls_open"], chat["calls_close"] = f"<{tagged.group(1)}>", f"</{tagged.group(1)}>"
+        notes.append(f"tool calls are JSON in {chat['calls_open']}{chat['calls_close']} tags (call_format minicpm)")
     elif '{"name": "get_weather", "' in turn and "<tool_call>" not in turn:
         # Bare JSON calls (Llama 3: {"name": NAME, "parameters": ARGS}): call_arguments_key names the arguments.
         chat["call_format"] = "json"
@@ -629,14 +639,18 @@ def derive(template_text, bos="", eos=""):
             start2 = two.index('{"name": "search"', end1)
             chat["call_separator"], end2 = two[end1:start2], start2 + len(render_call(chat, CALL2))
     elif chat["call_format"] != "pythonic":
-        chat["calls_open"] = chat["calls_close"] = chat["call_end"] = ""
-        start1 = two.index("<tool_call>", two.index("ASSTPROBE1"))
-        chat["call_marker"] = "<tool_call>"
+        # One tagged block per call: <tool_call> for hermes / qwen_xml / glm, the model family's own pair for
+        # minicpm (chat.calls_open / calls_close, e.g. <function-call> / <response>).
+        tags = (chat["calls_open"], chat["calls_close"]) if chat["call_format"] == "minicpm" else ("<tool_call>", "</tool_call>")
+        if chat["call_format"] != "minicpm":
+            chat["calls_open"] = chat["calls_close"] = chat["call_end"] = ""
+        start1 = two.index(tags[0], two.index("ASSTPROBE1"))
+        chat["call_marker"] = tags[0]
         chat["content_call_separator"] = two[two.index("ASSTPROBE1") + len("ASSTPROBE1"):start1]
-        end1 = two.index("</tool_call>", start1) + len("</tool_call>")
-        start2 = two.index("<tool_call>", end1)
+        end1 = two.index(tags[1], start1) + len(tags[1])
+        start2 = two.index(tags[0], end1)
         chat["call_separator"] = two[end1:start2]
-        end2 = two.index("</tool_call>", start2) + len("</tool_call>")
+        end2 = two.index(tags[1], start2) + len(tags[1])
     after_calls = two[end2:]
     if not after_calls.startswith(asst_suffix(chat)):
         raise ProbeError(f"assistant turn with calls is not closed by the suffix: {after_calls[:80]!r}")
@@ -758,7 +772,8 @@ def simulate(chat, messages, tools=None, gen=False, enable_thinking=None, reason
 def render_calls(chat, tool_calls):
     """All of an assistant turn's calls as control.loom prints them (render_tool per call + CALLS_CLOSE)."""
     calls = "".join((chat["call_separator"] if j else "") + render_call(chat, c["function"]) for j, c in enumerate(tool_calls))
-    if calls and chat.get("calls_open"):
+    # minicpm: the tags are per call (calls_open / calls_close), not one pair around the list as pythonic's are.
+    if calls and chat.get("calls_open") and chat.get("call_format") != "minicpm":
         calls = chat["calls_open"] + calls + chat["calls_close"]
     return calls
 
@@ -768,6 +783,13 @@ def render_call(chat, call):
     if chat["call_format"] == "hermes":
         a = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
         return '<tool_call>\n{"name": "' + call["name"] + '", "arguments": ' + a + "}\n</tool_call>"
+    if chat["call_format"] == "minicpm":
+        # The JSON body of a Hermes call in the model family's own tags: <function-call> (MiniCPM, Playable) or
+        # <response> (MiniCPM-o), whichever the block declares in calls_open / calls_close.
+        a = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+        opened = chat.get("calls_open") or "<function-call>"
+        closed = chat.get("calls_close") or "</function-call>"
+        return opened + '\n{"name": "' + call["name"] + '", "arguments": ' + a + "}\n" + closed
     if chat["call_format"] == "json":   # the arguments as an object (llama.cpp parses a string before rendering)
         a = json.dumps(json.loads(args) if isinstance(args, str) else args, ensure_ascii=False)
         return '{"name": "' + call["name"] + '", "' + chat["call_arguments_key"] + '": ' + a + "}"
@@ -887,6 +909,14 @@ def compare(T, chat, label, msgs, tools, kw):
     """(label, ok, detail): the template's render with kw vs simulate()."""
     if chat.get("call_format") == "none" and any(m["role"] == "tool" or m.get("tool_calls") for m in msgs):
         return label, None, "tool calling unsupported (the template ignores tools): not modeled"
+    if chat.get("call_format") == "minicpm" and any(m.get("tool_calls") for m in msgs):
+        # The tags are declared (calls_open/calls_close), not read off the template: MiniCPM's GGUF inherits a Qwen
+        # template that prints <tool_call>, while the weights answer in <function-call> (or <response>). Comparing the
+        # two says nothing about the model, so the tool-call conversations are reported as not modeled.
+        opened = chat.get("calls_open") or "<function-call>"
+        if opened not in T.render(msgs, tools=tools, gen=True, **kw):
+            return label, None, f"calls declared as {opened}...{chat.get('calls_close') or '</function-call>'}; " \
+                                "this template prints a different call shape (the weights answer in the declared one)"
     ref = T.render(msgs, tools=tools, gen=True, **kw)
     effort = {"reasoning_effort": kw["reasoning_effort"]} if "reasoning_effort" in kw else {}   # kits may wrap simulate()
     got = simulate(chat, msgs, tools, gen=True, enable_thinking=kw.get("enable_thinking"), **effort)

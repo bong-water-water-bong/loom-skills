@@ -22,6 +22,10 @@
 #   FETCH_CACHE   loom-fetch --cache (default: loom-fetch's own)
 #   LOOM_PORT / LLAMA_PORT   default 8160 / 8130
 #   CLEAN=1       delete the fetched package (the GGUF copies) and FETCH_CACHE at exit
+#   GUFO_BUNDLE   an unpacked Gufo bundle (loom-gufo-extension validation/devlab/build_bundle.sh): adds gate `logits`,
+#                 Loom's own top-5 logprobs per token vs llama.cpp's (logits_check.py), after the other gates.
+#                 loom-serve has no logprobs, so this is the only exact distributional check
+#                 (sampling_check.py draws from Loom instead). Unset: no logits gate, nothing else changes.
 # Writes WORK/<slug>/out: gates.json, gates.out, gates_*.log, summary.json, serve.log.
 # Every server this script or gates.sh starts is stopped at exit (state dirs under WORK/<slug>).
 set -uo pipefail
@@ -130,6 +134,25 @@ rc=$?
 grep -h "^GATES" "$out/gates.out" || tail -20 "$out/gates.out"
 cp "$bench"/gates.json "$bench"/gates_*.log "$out/" 2>/dev/null
 
+# 6b. Host logits readback (GUFO_BUNDLE): Gufo loads the package itself, so loom-serve is stopped first (one GPU holds
+# one of them). logits_check.py records llama.cpp's references first and stops that server before Gufo loads.
+# Its references are cached under the bench dir with the gates' (LLAMA_CACHE), and it runs from $bench (relative paths).
+if [ -n "${GUFO_BUNDLE:-}" ]; then
+  step "logits readback (Gufo bundle $(basename "$GUFO_BUNDLE"))"
+  for f in "$LOOM_SERVE_STATE"/*.pid; do [ -f "$f" ] && "$SV/stop.sh" "$(basename "$f" .pid)" >/dev/null 2>&1; done
+  if "$B/llamacpp_server.sh" "$gguf" "$LLAMA_PORT" 1 8192 > "$out/logits_llama.log" 2>&1; then
+    (cd "$bench" && LLAMA_CACHE=${LLAMA_CACHE:-$bench/llama_cache} "$root/.tools/bin/python" "$here/.github/scripts/logits_check.py" \
+      "$pkg" "$out/logits.json" --bundle "$GUFO_BUNDLE" --llama "http://127.0.0.1:$LLAMA_PORT" \
+      --llama-stop "$B/llamacpp_server.sh --stop $LLAMA_PORT" --port "$(( LOOM_PORT + 1 ))") > "$out/gates_logits.log" 2>&1
+    lrc=$?
+  else
+    echo "logits: the llama.cpp reference did not start (logits_llama.log)" > "$out/gates_logits.log"; lrc=1
+  fi
+  "$B/llamacpp_server.sh" --stop "$LLAMA_PORT" >/dev/null 2>&1
+  grep -h "^LOGITS" "$out/gates_logits.log" || tail -5 "$out/gates_logits.log"
+  [ $lrc = 0 ] || [ ! -f "$out/logits.json" ] || rc=1   # no logits.json = the check did not run: summary says why
+fi
+
 # 7. One summary for the workflow's table
 # (runner, device, SDK and programs measured: the evidence pull_devlab.py records for the gates)
 python3 - "$repo" "$slug" "$level" "$rc" $(( $(date +%s) - t0 )) "$out" "$B" "$pkg" <<'EOF'
@@ -138,6 +161,17 @@ repo, slug, level, rc, secs, out, B, pkg = sys.argv[1:]
 g = json.load(open(os.path.join(out, "gates.json"))) if os.path.exists(os.path.join(out, "gates.json")) else {}
 s = {"repo": repo, "slug": slug, "level": level, "verdict": g.get("verdict", "ERROR"), "seconds": int(secs),
      "gates_seconds": g.get("seconds"), "gates": {n: {"pass": x["pass"], "seconds": x["seconds"]} for n, x in g.get("gates", {}).items()}}
+lj = os.path.join(out, "logits.json")   # step 6b (GUFO_BUNDLE): one more gate, and a measured FAIL fails the verdict
+if os.path.exists(os.path.join(out, "gates_logits.log")):
+    if os.path.exists(lj):
+        lp = json.load(open(lj)).get("verdict") == "PASS"
+        s["gates"]["logits"] = {"pass": lp, "seconds": None}
+        if not lp and s["verdict"] == "PASS":
+            s["verdict"] = "FAIL"
+    else:   # the check did not run to a verdict (e.g. the bundle cannot load this package's program ABI): not a card result
+        why = [l.strip() for l in open(os.path.join(out, "gates_logits.log")) if l.strip()][-1:] or ["no output"]
+        s["gates_not_run"] = {"logits": why[0][:300]}
+        print("WARN logits gate did not run (no logits.json; not counted in the verdict):", why[0][:200])
 m = re.match(r"ephemeral-devlab-(.+?)-\d+$", os.environ.get("RUNNER_NAME", ""))
 s["runner"] = m.group(1).upper() if m else os.environ.get("RUNNER_NAME") or os.uname().nodename
 sys.path[:0] = [B, os.path.join(B, "card")]

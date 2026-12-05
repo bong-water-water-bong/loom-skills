@@ -51,6 +51,24 @@ attention (less since the multi-token split-K path, "Limits"), so a lower depth 
 
 Small models are launch-bound: drafting loses there and `tune.py` keeps ordinary decoding.
 
+## Per-workload depth presets (opt-in, `TUNE_PRESETS=1`)
+
+hrx-loom 0.3.0 fixes `draft_depth` per preset (`prepare(%draft_depth)`, 0..7, for the life of the deployment); loom-serve
+has no drafting flag and serves the one preset `--preset` names. Acceptance follows the content, not the deployment
+(Inkling-2-Mini, gfx1151, depth 3: code 31 %, an 8k document 30 %, short chat at T=1 15-17 %), so one integer is a
+compromise. Depth is an `execution` setting over the same programs, so a package can carry the same programs under
+several presets at different depths (engine#3729).
+
+With `TUNE_PRESETS=1`, `tune.py` keeps its single choice for `chat` and then, for the `code` and `long` rows only, takes
+the depth of the **same drafter kind** that beats the chosen depth on that row by `MIN_GAIN`. Such a depth is kept
+only after the same `exact()` and `concurrent_ok()` checks the main choice passed, and recorded in
+`cfg.drafter.presets`. `build.py` then writes `chat-<workload>`, a copy of `chat` that differs only in `draft_depth`.
+Other names, and depths outside 1-7, are refused. Default off: one preset, as before.
+
+Serve a workload preset by name (`loom-serve --preset=chat-code`); one process serves one preset. Per-request depth,
+an adaptive policy, and a proposed-token counter in `/metrics` (it reports accepted inputs only) are the SDK's, not
+the kit's.
+
 ## Drafting as an optimization lever
 
 **Speculative decoding** (on by default when the GGUF has an MTP block or a DFlash drafter exists;

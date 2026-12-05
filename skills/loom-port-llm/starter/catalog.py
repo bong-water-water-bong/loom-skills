@@ -42,6 +42,28 @@ from formats import memory_cap, split_parts  # noqa: E402
 
 KEEP_OUT = ("catalog.json", "BUILD.bazel", "test", "__pycache__", "model.json.lock")
 
+PROMPT_HEADROOM = 4096   # context tokens a preset's default max_tokens leaves free for a request's prompt
+LEGACY_MAX_TOKENS = 4096   # the default completion length before it became 65536 (what a short context keeps)
+
+
+def preset_max_tokens(requested, context):
+    """The `max_tokens` a preset writes: `requested` (build.py's default, 65536) unless the context cannot hold it
+    and a prompt.
+
+    loom-serve refuses a request whose prompt plus max_tokens exceeds the preset's context_capacity (hrx-system
+    loom/src/loom/serve/service/text/input.c: IREE_STATUS_OUT_OF_RANGE, "request exceeds the available context
+    size"), so a default longer than the context refuses every request that does not set its own max_tokens. A
+    context that cannot hold the default plus PROMPT_HEADROOM tokens keeps as much as it can, never less than the
+    4096 a kit package wrote before: max_tokens 65536 costs about 14 % of decode at 32k context (engine#3750), but
+    only a package that serves 32k can spend the context on it."""
+    if context - requested >= PROMPT_HEADROOM:
+        return requested
+    fit = max(LEGACY_MAX_TOKENS, context - PROMPT_HEADROOM)
+    print(f"WARNING: context {context} cannot hold a {PROMPT_HEADROOM}-token prompt plus the {requested}-token default "
+          f"completion length; the preset writes max_tokens {fit} (loom-serve refuses a request whose prompt plus "
+          f"max_tokens exceeds the context)")
+    return fit
+
 
 def find(kit=HERE):
     """The catalog package directory of this kit (CATALOG=DIR, else KIT/catalog), or None."""
@@ -145,7 +167,7 @@ def build(a, cfg, cdir, tokenizer):
         ex["prefill_capacity"] = cfg["prefill_capacity"]
     if "pool_capacity" in ex:
         ex["pool_capacity"] = pool
-    ex["max_tokens"] = a.max_tokens
+    ex["max_tokens"] = preset_max_tokens(a.max_tokens, context)
     # the first (only) preset names the service's sampling default too
     opts = card["presets"][pname].setdefault("options", {}).setdefault("sampling", {})
     opts.update(temperature=a.temperature, top_p=a.top_p, top_k=a.top_k)
@@ -179,7 +201,7 @@ def build(a, cfg, cdir, tokenizer):
         tpreset = vis["preset"] if vis else cat.get("preset", "chat")
         twin = card_for(vis["variant"] if vis else cat["variant"], tpreset, 0)
         twin.setdefault("model", {})["id"] = model_id
-        twin["presets"][tpreset]["execution"].update(context_capacity=context, rows=rows, max_tokens=a.max_tokens)
+        twin["presets"][tpreset]["execution"].update(context_capacity=context, rows=rows, max_tokens=preset_max_tokens(a.max_tokens, context))
         json.dump(twin, open(os.path.join(pkg, "model_target.json"), "w"), indent=1)
 
     bench = {k: v for k, v in cfg.items() if k != "tensors"}

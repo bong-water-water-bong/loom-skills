@@ -314,6 +314,37 @@ def drafter_setting(cfg, execution):
     return draft.get("kind") or "draft", int(depth)
 
 
+def checkpoint_from_config(model, cfg, lock=None):
+    """The checkpoint of a package whose model.json names no @origin, from what the package does record: the GGUF
+    llm_config.json says the build read (cfg["gguf"]), and the repo/revision a porter recorded beside it
+    (cfg["origin"] = {kind: hf, repository, revision, file}, port.sh's). build.py names each parameter file by its local
+    path only, so a freshly built port has no @origin and package_facts could not describe it at all — which stopped
+    make_info.py before it wrote the Quick start record a card schema requires (engine#3751).
+    None when the package does not even name a checkpoint file (nothing to derive from). The repo and revision stay
+    None unless the package records them: an origin is never guessed from a local path."""
+    o = (cfg or {}).get("origin") or {}
+    file = os.path.basename(o.get("file") or "") or os.path.basename((cfg or {}).get("gguf") or "")
+    if not file:   # no llm_config entry: the parameter file model.json names (its local path)
+        for variant in model.get("variants", {}).values():
+            for service in variant.get("services", {}).values():
+                for param in service.get("parameters", {}).values():
+                    for f in param.get("files", []):
+                        if f.get("path"):
+                            file = os.path.basename(f["path"])
+                            break
+                    if file:
+                        break
+                if file:
+                    break
+            if file:
+                break
+    if not file:
+        return None
+    lk = next((f for f in ((lock or {}).get("files") or []) if os.path.basename(f.get("origin") or "") == file), {})
+    return {"repo": o.get("repository"), "revision": o.get("revision"), "file": file, "quant": quant_of(file),
+            "sha256": lk.get("sha256"), "size": lk.get("size"), "derived": True}
+
+
 def package_facts(pkg_files, upstream=None):
     """Everything the card shows that the package's own files determine."""
     model, lock, cfg = pkg_files["model"], pkg_files["lock"], pkg_files["cfg"]
@@ -324,14 +355,20 @@ def package_facts(pkg_files, upstream=None):
     svc_kind = model.get("services", {}).get(preset.get("service"), {}).get("kind")
     kind = "decision" if svc_kind == "decision" else "chat"
     srcs = package_sources(model, lock)
+    if "model" not in srcs:   # a starter build names its parameter files by local path only: derive the checkpoint it
+        derived = checkpoint_from_config(model, cfg, lock)   # holds from llm_config.json (never guessed from the path)
+        if derived is not None:
+            srcs["model"] = derived
     if "model" not in srcs:
-        raise SystemExit("model.json has no checkpoint file with an @origin (parameters.model)")
+        raise SystemExit("model.json has no checkpoint file with an @origin (parameters.model), and llm_config.json "
+                         "names no gguf either: this package does not say which checkpoint it holds")
     spec = drafter_setting(cfg, execution) if kind == "chat" else None
     ckpt = srcs["model"]
+    named = ckpt["repo"] if ckpt.get("repo") else re.sub(r"(?i)\.gguf$", "", ckpt["file"])   # a derived checkpoint has no repo
     return {"kind": kind, "execution": execution, "preset": preset_name if len(presets) > 1 else None, "presets": list(presets),
             "checkpoint": ckpt, "drafter": srcs.get("draft"), "projector": srcs.get("vision"), "spec": spec,
             "occ_min": int((cfg.get("drafter") or cfg.get("draft") or {}).get("occ_min") or 0),   # occupancy gate: streams >= occ_min run undrafted
-            "name": re.sub(r"[-_]gguf$", "", ckpt["repo"].split("/")[-1], flags=re.I),
+            "name": re.sub(r"[-_]gguf$", "", named.split("/")[-1], flags=re.I),
             "output": model.get("model", {}).get("id", "").split("/")[-1] or None,
             "memory_bytes": execution.get("memory_bytes"), "weight_bytes": package_weight_bytes(model, lock),
             "generator": cfg.get("generator"), "serve": cfg.get("serve"), "sdk": cfg.get("sdk"),

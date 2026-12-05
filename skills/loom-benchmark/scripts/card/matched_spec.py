@@ -26,8 +26,15 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dat
 
 def classification(repo):
     """The card's classification entry (choice, llama_spec, provenance...); KeyError when the repo is not classified."""
-    # the classification is per model, keyed loom-fun/NAME: a staging card (loom-fun-staging/NAME) has the same model's entry
-    return json.load(open(DATA))["loom-fun/" + repo.split("/")[-1]]
+    # Keyed per model as loom-fun/NAME for the upstream cards, but a 1bit-MONSTER card is classified under its own
+    # repo: looking it up as loom-fun/NAME silently missed every one of our cards (and the parity test caught it).
+    data = json.load(open(DATA))
+    if repo in data:
+        return data[repo]
+    key = "loom-fun/" + repo.split("/")[-1]
+    if key in data:
+        return data[key]
+    raise KeyError(repo)
 
 
 def matched_spec(repo):
