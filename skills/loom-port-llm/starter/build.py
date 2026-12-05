@@ -1007,6 +1007,16 @@ if DRAFT:
     ex = card["presets"]["chat"]["execution"]
     card["presets"]["chat"]["execution"] = build_draft.card_execution(ex, DRAFT)
     card = build_draft.card_drafter(card, pkg, DRAFT)
+    # engine#3729: per-workload draft depths (cfg drafter.presets from tune.py TUNE_PRESETS=1, each proven exact and
+    # concurrent there): the same programs at another execution.draft_depth, as named presets chat-<workload>. hrx-loom
+    # 0.3.0 fixes the depth per preset and serves one preset per loom-serve process, so a deployment picks by name.
+    for _wl, _d in ((cfg.get("drafter") or {}).get("presets") or {}).items():
+        if _wl not in ("code", "long") or not isinstance(_d, int) or not 1 <= _d <= 7:
+            sys.exit(f"cfg drafter.presets: {_wl}={_d!r} (workloads code/long, depth 1-7)")
+        import copy
+        _alt = copy.deepcopy(card["presets"]["chat"])
+        _alt["execution"]["draft_depth"] = _d
+        card["presets"][f"chat-{_wl}"] = _alt
 if cfg.get("vision"):
     if SAFETENSORS and cfg["vision"].get("source") == "safetensors":   # the tower is read from the checkpoint's own files
         cfg["vision"] = dict(cfg["vision"], parameter_files=[os.path.basename(p) for p in GGUF_PARTS])
