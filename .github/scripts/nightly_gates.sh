@@ -137,7 +137,9 @@ cp "$bench"/gates.json "$bench"/gates_*.log "$out/" 2>/dev/null
 # 6b. Host logits readback (GUFO_BUNDLE): Gufo loads the package itself, so loom-serve is stopped first (one GPU holds
 # one of them). logits_check.py records llama.cpp's references first and stops that server before Gufo loads.
 # Its references are cached under the bench dir with the gates' (LLAMA_CACHE), and it runs from $bench (relative paths).
+rm -f "$out/gates_logits.log" "$out/logits.json" "$out/logits_llama.log"   # $out persists: never summarise an earlier run's logits
 if [ -n "${GUFO_BUNDLE:-}" ]; then
+  GUFO_BUNDLE=$(cd "$GUFO_BUNDLE" 2>/dev/null && pwd || echo "$GUFO_BUNDLE")   # the check runs from $bench: absolute path
   step "logits readback (Gufo bundle $(basename "$GUFO_BUNDLE"))"
   for f in "$LOOM_SERVE_STATE"/*.pid; do [ -f "$f" ] && "$SV/stop.sh" "$(basename "$f" .pid)" >/dev/null 2>&1; done
   if "$B/llamacpp_server.sh" "$gguf" "$LLAMA_PORT" 1 8192 > "$out/logits_llama.log" 2>&1; then
@@ -150,7 +152,9 @@ if [ -n "${GUFO_BUNDLE:-}" ]; then
   fi
   "$B/llamacpp_server.sh" --stop "$LLAMA_PORT" >/dev/null 2>&1
   grep -h "^LOGITS" "$out/gates_logits.log" || tail -5 "$out/gates_logits.log"
-  [ $lrc = 0 ] || [ ! -f "$out/logits.json" ] || rc=1   # no logits.json = the check did not run: summary says why
+  # lrc 2 = NOT_SUPPORTED (no usable bundle) and no logits.json = the check did not run: neither is a card result,
+  # the summary records why under gates_not_run
+  [ $lrc = 0 ] || [ $lrc = 2 ] || [ ! -f "$out/logits.json" ] || rc=1
 fi
 
 # 7. One summary for the workflow's table
@@ -163,8 +167,12 @@ s = {"repo": repo, "slug": slug, "level": level, "verdict": g.get("verdict", "ER
      "gates_seconds": g.get("seconds"), "gates": {n: {"pass": x["pass"], "seconds": x["seconds"]} for n, x in g.get("gates", {}).items()}}
 lj = os.path.join(out, "logits.json")   # step 6b (GUFO_BUNDLE): one more gate, and a measured FAIL fails the verdict
 if os.path.exists(os.path.join(out, "gates_logits.log")):
-    if os.path.exists(lj):
-        lp = json.load(open(lj)).get("verdict") == "PASS"
+    lv = json.load(open(lj)) if os.path.exists(lj) else None
+    if lv is not None and lv.get("verdict") == "NOT_SUPPORTED":   # no bundle to run with: not a measurement
+        s["gates_not_run"] = {"logits": (lv.get("note") or "NOT_SUPPORTED")[:300]}
+        print("WARN logits gate did not run (NOT_SUPPORTED; not counted in the verdict):", s["gates_not_run"]["logits"][:200])
+    elif lv is not None:
+        lp = lv.get("verdict") == "PASS"
         s["gates"]["logits"] = {"pass": lp, "seconds": None}
         if not lp and s["verdict"] == "PASS":
             s["verdict"] = "FAIL"
