@@ -123,6 +123,30 @@ class KitWiring(unittest.TestCase):
         self.assertIn("func.def @json_calls(%response: buffer, %call_open: buffer, %call_close: buffer)", text)
         self.assertNotIn("@hermes_calls", text)
 
+    def _declared_default(self, chat):
+        """Run build.py's declared-minicpm block (the module-level `if` that reads call_marker) on CHAT."""
+        tree = ast.parse((STARTER / "build.py").read_text())
+        block = [n for n in tree.body if isinstance(n, ast.If) and "minicpm" in ast.unparse(n.test)
+                 and "call_marker" in ast.unparse(n.test)]
+        self.assertEqual(len(block), 1, "build.py has one declared-minicpm call_marker default")
+        exec(compile(ast.Module(body=block, type_ignores=[]), "build.py", "exec"), {"print": lambda *a, **k: None}, {"chat": chat})
+        return chat
+
+    def test_a_declared_block_gets_the_call_marker_of_its_tags(self):
+        # engine#3747 probe (Playable1): call_format + calls_open/calls_close declared, call_marker left at <tool_call>,
+        # so the served model's <function-call> answer was read as plain text and the smoke tool call failed.
+        chat = self._declared_default({"call_format": "minicpm", "calls_open": "<function-call>",
+                                       "calls_close": "</function-call>", "call_marker": "<tool_call>"})
+        self.assertEqual(chat["call_marker"], "<function-call>")
+        chat = self._declared_default({"call_format": "minicpm", "calls_open": "<response>", "calls_close": "</response>"})
+        self.assertEqual(chat["call_marker"], "<response>")
+
+    def test_the_default_leaves_other_formats_and_explicit_markers_alone(self):
+        chat = self._declared_default({"call_format": "hermes", "calls_open": "", "call_marker": "<tool_call>"})
+        self.assertEqual(chat["call_marker"], "<tool_call>")
+        chat = self._declared_default({"call_format": "minicpm", "calls_open": "<function-call>", "call_marker": "<fc>"})
+        self.assertEqual(chat["call_marker"], "<fc>")
+
 
 if __name__ == "__main__":
     unittest.main()
