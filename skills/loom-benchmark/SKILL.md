@@ -175,6 +175,12 @@ $T "$S/sampling_check.py" $P http://127.0.0.1:8160 --llama http://127.0.0.1:8130
   - `render_ok`: Loom's `/v1/chat/completions/input_tokens` equals the token count
     of the template-exact rendering (`chat_probe.simulate`, verified against the
     Jinja template). A mismatch is a control-program bug.
+    Set `LOOM_KIT` to a kit that carries the GGUF's own chat template as
+    `chat_template.jinja` beside its `chat_probe.py` (renderer v2, engine#3879) and
+    `simulate` renders with that template instead of modelling the card's `chat`
+    block: a format the model prints but the block does not (`<|tool>declaration:…<tool|>`)
+    then still counts exact, and the render uses the server's thinking default
+    (`enable_thinking=true` unless reasoning is off, not the template's own).
   - `reuse_ok`: inside a tool loop, `cached_tokens` covers ≥ 80 % of the previous
     prompt + completion (history reuse works, including recurrent state). Required when the template
     keeps that history: it is a prefix of this prompt, or (output not verified by the golden) agrees with

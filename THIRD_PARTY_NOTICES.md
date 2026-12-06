@@ -12,3 +12,10 @@
   (Q4_K/Q6_K decode helpers, the text-service glue) are adapted from
   ROCm/hrx-loom-library (MIT), in particular `program/text/qwen3_8/` and
   `motif/format/ggml/`.
+- `tests/data/gemma4-26b-chat-template.jinja` is the `tokenizer.chat_template` metadata
+  string of `lmstudio-community/gemma-4-26B-A4B-it-GGUF@f6e67478`
+  (`gemma-4-26B-A4B-it-Q4_K_M.gguf`), reproduced byte for byte (sha256
+  `6a1015c47ccfcfa67c3b772385bccee357a4d37c3cda37bd202e9047f391ab82`) under the
+  [Gemma Terms of Use](https://ai.google.dev/gemma/terms) that model ships under. It is
+  a test fixture: the renderer test (engine#3879) renders it and the kit uses the same
+  string as `chat_template.jinja` in a Gemma 4 package's kit.

@@ -13,11 +13,14 @@ before anything runs on the GPU.
 usage: python chat_probe.py TEMPLATE_SOURCE [OUT.json]
        python chat_probe.py TEMPLATE_SOURCE --verify cfg.json   (a hand-filled chat block: verify only;
                          with a kit's own chat_probe.py for formats this one can't simulate)
+       python chat_probe.py TEMPLATE_SOURCE --simulate REQ.json  (the template's render of one request:
+                         renderer v2, the string a gate harness compares against the server's)
   TEMPLATE_SOURCE: a .gguf (tokenizer.chat_template), a tokenizer_config.json, or a .jinja file
   (inspect_gguf.py calls derive() + verify() for you)
 """
 import datetime
 import json
+import os
 import sys
 
 import jinja2
@@ -665,8 +668,51 @@ def derive(template_text, bos="", eos=""):
     return chat, notes
 
 
-def simulate(chat, messages, tools=None, gen=False, enable_thinking=None, reasoning_effort=None):
-    """Python model of control.loom's rendering (chat_begin + chat_message + chat_end)."""
+# ---- renderer v2: render with the model's own template -------------------------------------------
+# A gate harness checked the server's prompt against simulate()'s model of the card's chat block. For a
+# format that model cannot express (Gemma 4 declares each tool as `<|tool>declaration:NAME{...}<tool|>`
+# with `<|"|>`-quoted strings and upper-cased types, engine#3879) the simulated prompt was never the
+# model's, so a correct server failed render_ok on every turn. A kit that carries the model's own
+# template in TEMPLATE_FILE beside this chat_probe.py now renders the prompt with it instead: the
+# model sees exactly what it was trained on. The arguments are the server's, not the template's own
+# defaults: llama.cpp's common/chat.cpp (and loom-serve) pass enable_thinking=true unless reasoning is
+# off, while the Gemma 4 template's `enable_thinking | default(false)` keeps it off, which put the
+# prompt two tokens (and an empty thought channel) away from what the model was asked for.
+# The kit's copy of the model's own chat template: TEMPLATE_FILES[0] here, TEMPLATE_FILES[1] as loom-community's gate
+# renderer dirs name it (gate_card6.sh LC_RENDERER), so either layout is a renderer v2 kit.
+TEMPLATE_FILES = ("chat_template.jinja", "template.jinja")
+
+
+def kit_template(here=None):
+    """The template a kit carries beside chat_probe.py (renderer v2), or None."""
+    here = here or os.path.dirname(os.path.abspath(__file__))
+    for name in TEMPLATE_FILES:
+        path = os.path.join(here, name)
+        if os.path.isfile(path):
+            return open(path, encoding="utf-8").read()
+    return None
+
+
+def simulate_template(text, messages, tools=None, gen=False, enable_thinking=None, reasoning_effort=None,
+                      bos="", eos=""):
+    """The model's own template rendered for one request, with the server's arguments."""
+    kw = {"enable_thinking": True if enable_thinking is None else enable_thinking}
+    if reasoning_effort is not None:
+        kw["reasoning_effort"] = reasoning_effort
+        if reasoning_effort == "none":   # loom-serve's "off" level, as simulate() reads it
+            kw["enable_thinking"] = False
+    return Template(text, bos, eos).render(messages, tools=tools, gen=gen, **kw)
+
+
+def simulate(chat, messages, tools=None, gen=False, enable_thinking=None, reasoning_effort=None, template=None):
+    """Python model of control.loom's rendering (chat_begin + chat_message + chat_end).
+
+    With the model's own template (renderer v2: `template`, or a TEMPLATE_FILE beside this file) the
+    prompt is that template's render, not this block's model of it."""
+    template = kit_template() if template is None else template
+    if template:
+        return simulate_template(template, messages, tools, gen=gen, enable_thinking=enable_thinking,
+                                 reasoning_effort=reasoning_effort, bos=chat.get("bos", ""), eos=chat.get("eos", ""))
     tools = None if chat.get("call_format") == "none" else tools   # a chat-only block ignores tools, as its template does
     trim = (lambda s: s.strip()) if chat["trim_content"] else (lambda s: s)
     out = chat.get("bos", "")
@@ -889,7 +935,8 @@ def compare(T, chat, label, msgs, tools, kw):
         return label, None, "tool calling unsupported (the template ignores tools): not modeled"
     ref = T.render(msgs, tools=tools, gen=True, **kw)
     effort = {"reasoning_effort": kw["reasoning_effort"]} if "reasoning_effort" in kw else {}   # kits may wrap simulate()
-    got = simulate(chat, msgs, tools, gen=True, enable_thinking=kw.get("enable_thinking"), **effort)
+    # template="": verify() compares the modelled block with the template, so it must not render with one
+    got = simulate(chat, msgs, tools, gen=True, enable_thinking=kw.get("enable_thinking"), template="", **effort)
     # The thinking prompt may deliberately append think_open.
     if got != ref and chat["thinking"] != "never" and got.endswith(chat["think_open"]) and got[:-len(chat["think_open"])] == ref:
         return label, True, "exact except the deliberate think_open in the generation prompt"
@@ -947,6 +994,16 @@ def main():
         f, tokens = r.fields.get("tokenizer.ggml.bos_token_id"), r.fields.get("tokenizer.ggml.tokens")
         if f is not None and tokens is not None:
             bos = tokens.contents()[f.contents()]
+    if len(sys.argv) > 3 and sys.argv[2] == "--simulate":
+        # One request rendered with the model's own template (renderer v2), byte for byte: a harness
+        # that posts {messages, tools, gen, enable_thinking, reasoning_effort, bos, eos} compares this
+        # with what the server rendered, or tokenizes it and compares counts.
+        req = json.load(open(sys.argv[3], encoding="utf-8"))
+        sys.stdout.write(simulate_template(text, req["messages"], req.get("tools"), gen=req.get("gen", True),
+                                           enable_thinking=req.get("enable_thinking"),
+                                           reasoning_effort=req.get("reasoning_effort"),
+                                           bos=req.get("bos", ""), eos=req.get("eos", "")))
+        return
     if len(sys.argv) > 3 and sys.argv[2] == "--verify":
         # A hand-filled block (a format derive() can't model): verify cfg.json's chat block only.
         chat = json.load(open(sys.argv[3]))
