@@ -5,6 +5,8 @@ Checks, on one short prompt with thinking off when the template allows it:
   2. the same seed reproduces the same completion; different seeds vary;
   3. the empirical first-token distribution at temperature 1 (N draws, distinct seeds) matches
      llama.cpp's probabilities for the same prompt ids (total-variation distance), when --llama is given.
+     The engine clamps top_k to at most ENGINE_TOP_K_CAP candidates, so llama.cpp's side is renormalised
+     over the same number of ids first: without that the comparison measures the cap, not the sampler.
 
 usage: sampling_check.py PKG LOOM_URL [--llama URL] [--draws 200]
   --draws 0: checks 1-2 only (gates.sh LEVEL=dev); --llama then only decides whether check 2's
@@ -20,6 +22,21 @@ import requests
 from bench_common import Package, llama_greedy
 
 PROMPT = "Pick a random fruit: apple, banana, cherry or grape. Answer with just the fruit name in lowercase."
+
+# loom-serve's sampler reads top_k through min(top_k, 64), so a request for the full vocabulary
+# (top_k 0, the OpenAI meaning) is silently truncated to 64 candidates. llama.cpp samples everything,
+# so its probabilities are renormalised over the same 64 ids before the distributions are compared --
+# otherwise the total-variation gap is dominated by the truncation and says nothing about the sampler.
+ENGINE_TOP_K_CAP = 64
+
+
+def renorm_to_cap(probs, cap=ENGINE_TOP_K_CAP):
+    """<id, p> -> (the `cap` most likely ids renormalised to 1, the mass dropped doing it)."""
+    top = dict(sorted(probs.items(), key=lambda kv: -kv[1])[:cap])
+    kept = sum(top.values())
+    if kept <= 0:
+        return top, 0.0
+    return {k: v / kept for k, v in top.items()}, max(0.0, sum(probs.values()) - kept)
 
 
 def main():
@@ -54,7 +71,7 @@ def main():
     top_p1 = None
     if a.llama:
         ids0 = P.ids(P.render_messages(msgs, None, thinking))
-        g0 = llama_greedy(a.llama, ids0, 1, P, n_probs=20)[0]
+        g0 = llama_greedy(a.llama, ids0, 1, P, n_probs=ENGINE_TOP_K_CAP + 1)[0]
         top_p1 = max(math.exp(t["logprob"]) for t in g0["completion_probabilities"][0]["top_logprobs"])
     if len(varied) > 1 or top_p1 is None or top_p1 < 0.9:
         checks.append((f"different seeds vary ({len(varied)} distinct of 12)", len(varied) > 1))
@@ -75,8 +92,9 @@ def main():
         if not first:
             print("SKIP first-token distribution: the first generated token is a structural channel header (not in the text)")
             sys.exit(1 if fails else 0)
-        g = g0 if top_p1 is not None else llama_greedy(a.llama, P.ids(P.render_messages(msgs, None, thinking)), 1, P, n_probs=20)[0]
-        probs = {t["id"]: math.exp(t["logprob"]) for t in g["completion_probabilities"][0]["top_logprobs"]}
+        g = g0 if top_p1 is not None else llama_greedy(a.llama, P.ids(P.render_messages(msgs, None, thinking)), 1, P, n_probs=ENGINE_TOP_K_CAP + 1)[0]
+        raw = {t["id"]: math.exp(t["logprob"]) for t in g["completion_probabilities"][0]["top_logprobs"]}
+        probs, dropped = renorm_to_cap(raw)
         support = set(probs) | set(first)
         tv = 0.5 * sum(abs(probs.get(t, 0.0) - first[t] / a.draws) for t in support)
         # Sampling noise alone gives TV ~ sqrt(k / N); allow 3x that plus a small numerical margin.
@@ -84,7 +102,8 @@ def main():
         ok = tv <= bound
         fails += not ok
         top = sorted(support, key=lambda t: -probs.get(t, 0))[:5]
-        print(("OK  " if ok else "FAIL"), f"first-token distribution: total variation {tv:.3f} (bound {bound:.3f}); "
+        cap_note = "" if dropped < 0.001 else f"; llama.cpp side renormalised over the engine's {ENGINE_TOP_K_CAP} candidates ({dropped:.3f} of its mass dropped)"
+        print(("OK  " if ok else "FAIL"), f"first-token distribution: total variation {tv:.3f} (bound {bound:.3f}){cap_note}; "
               + ", ".join(f"{P.tok.id_to_token(t)!r} llama {probs.get(t, 0):.2f} loom {first[t] / a.draws:.2f}" for t in top))
     sys.exit(1 if fails else 0)
 
