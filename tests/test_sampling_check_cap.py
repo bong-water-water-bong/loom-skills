@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import sys
+import types
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/loom-benchmark/scripts/sampling_check.py"
@@ -9,6 +10,10 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/loom-benchmark/scripts/sa
 
 def load():
     sys.path.insert(0, str(SCRIPT.parent))   # bench_common lives beside it
+    try:
+        import requests  # noqa: F401
+    except ImportError:   # the packaging CI job installs no third-party modules; no arm here sends a request
+        sys.modules["requests"] = types.ModuleType("requests")
     spec = importlib.util.spec_from_file_location("sampling_check", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
