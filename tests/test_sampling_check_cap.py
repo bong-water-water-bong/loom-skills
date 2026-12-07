@@ -10,10 +10,16 @@ SCRIPT = Path(__file__).resolve().parents[1] / "skills/loom-benchmark/scripts/sa
 
 def load():
     sys.path.insert(0, str(SCRIPT.parent))   # bench_common lives beside it
-    try:
-        import requests  # noqa: F401
-    except ImportError:   # the packaging CI job installs no third-party modules; no arm here sends a request
-        sys.modules["requests"] = types.ModuleType("requests")
+    # The packaging CI job installs no third-party modules. These arms only exercise renorm_to_cap,
+    # so the request and the kit-model imports sampling_check.py also makes are stubbed out.
+    if "requests" not in sys.modules:
+        try:
+            import requests  # noqa: F401
+        except ImportError:
+            sys.modules["requests"] = types.ModuleType("requests")
+    bench = types.ModuleType("bench_common")   # its import chain pulls in jinja2 via the kit's chat_probe
+    bench.Package = bench.llama_greedy = None
+    sys.modules["bench_common"] = bench
     spec = importlib.util.spec_from_file_location("sampling_check", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
