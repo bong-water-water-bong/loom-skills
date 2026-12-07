@@ -194,12 +194,19 @@ class Package:
         open_, head = c.get("think_open") or "", c.get("assistant_prefix") or ""
         gen = c.get("generation_prompt")
         # `prompt is not None` stays part of the test: a caller that cannot say which prompt produced the reply gets the
-        # old behaviour rather than an invented header.
-        if on and reasoning and open_ and gen is not None and gen != head and prompt is not None:
-            text = open_ + reasoning
-            if answer or finished:
-                text += c.get("think_end", "</think>") + head + answer
-            return text
+        # old behaviour rather than an invented header. Both shapes are rebuilt: the reply that reasons first
+        # (analysis header, reasoning, close, final header) and the reply that answers straight in the final channel
+        # (final header, answer) - the second carries its header on the wire too, so dropping it still diverges at
+        # token 0 (pi-npuload review).
+        if open_ and gen is not None and gen != head and prompt is not None:
+            if reasoning and on:
+                text = open_ + reasoning
+                if answer or finished:
+                    text += c.get("think_end", "</think>") + head + answer
+                return text
+            if answer:
+                # answered straight in the final channel: no analysis block, but its header is still on the wire
+                return head[len(gen):] + answer
         if not (c.get("starts_in_reasoning") and on):
             return answer
         end = c.get("think_end", "</think>")

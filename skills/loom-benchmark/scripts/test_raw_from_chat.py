@@ -48,9 +48,12 @@ CASES = [   # (name, chat, message, finished, thinking, prompt, expected)
      "<|channel|>analysis<|message|>" + R + "<|end|><|start|>assistant<|channel|>final<|message|>" + A),
     ("harmony: cut inside the analysis, no answer yet", HARMONY, {"content": "", "reasoning_content": R}, False, None,
      HARMONY_PROMPT, "<|channel|>analysis<|message|>" + R),
+    # a reply with no analysis still writes the final header: its text is the answer, and the answer alone does not say
+    # which channel the model chose (pi-npuload on fork#11)
     ("harmony: no reasoning_content (answered in the final channel)", HARMONY, {"content": A}, True, None,
-     HARMONY_PROMPT, A),
-    ("harmony: thinking off", HARMONY, REPLY, True, False, HARMONY_PROMPT, A),
+     HARMONY_PROMPT, "<|channel|>final<|message|>" + A),
+    ("harmony: thinking off", HARMONY, REPLY, True, False, HARMONY_PROMPT,
+     "<|channel|>final<|message|>" + A),
     # the declared property, not a heuristic: a card whose generation prompt IS its assistant_prefix has already opened
     # the channel, so nothing is rebuilt even though the reply carries reasoning_content (Loom's own Gemma 4 card)
     ("gemma 4: the card says the prompt opened the channel, nothing is rebuilt", GEMMA, REPLY, True, True,
@@ -58,7 +61,9 @@ CASES = [   # (name, chat, message, finished, thinking, prompt, expected)
     # and a card that does not declare generation_prompt at all keeps the old behaviour
     ("a card without generation_prompt: the old paths", {k: v for k, v in GEMMA.items() if k != "generation_prompt"},
      REPLY, True, True, "<|turn>model\n<|channel>thought\n", A),
-    ("gemma 4: the prompt already opened the thought channel", GEMMA, REPLY, True, True,
+    # nothing arrived in the analysis channel: same branch as "answered in the final channel", and it must not emit an
+    # empty thought channel ("<|channel>thought\n<channel|>") that the base model never saw
+    ("gemma 4: no reasoning_content, the turn is not rebuilt", GEMMA, {"content": A}, True, True,
      "<|turn>model\n<|channel>thought\n", A),
     ("qwen: the prompt already opened the answer turn", QWEN, REPLY, True, True,
      "<|im_start|>assistant\n", A),
