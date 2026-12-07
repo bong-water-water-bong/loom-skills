@@ -1,6 +1,6 @@
 --- a/chat_probe.py
 +++ b/chat_probe.py
-@@ -276,6 +276,8 @@
+@@ -279,6 +279,8 @@
  
  def derive(template_text, bos="", eos=""):
      T = Template(template_text, bos, eos)
@@ -9,7 +9,7 @@
      notes = []
      chat = {}
      # BOS: emitted by the control program at the very start when the template prints it.
-@@ -539,10 +541,6 @@
+@@ -542,10 +544,6 @@
              rest = s_body[len("SYSPROBE"):]
              lead = rest[:rest.index(printed[0]) - len(line)]
              body_start = len(lead) - len(lead.lstrip())
@@ -20,16 +20,16 @@
              chat["tools_system_separator"], chat["tools_prefix"] = lead[:body_start], lead[body_start:]
          elif s_body.endswith("SYSPROBE"):
              chat["tools_after_system"] = False
-@@ -667,6 +665,8 @@
- 
- def simulate(chat, messages, tools=None, gen=False, enable_thinking=None, reasoning_effort=None):
-     """Python model of control.loom's rendering (chat_begin + chat_message + chat_end)."""
+@@ -713,6 +711,8 @@
+     if template:
+         return simulate_template(template, messages, tools, gen=gen, enable_thinking=enable_thinking,
+                                  reasoning_effort=reasoning_effort, bos=chat.get("bos", ""), eos=chat.get("eos", ""))
 +    if chat.get("format") == "gemma4":
 +        return simulate_gemma4(chat, messages, tools, gen, enable_thinking)
      tools = None if chat.get("call_format") == "none" else tools   # a chat-only block ignores tools, as its template does
      trim = (lambda s: s.strip()) if chat["trim_content"] else (lambda s: s)
      out = chat.get("bos", "")
-@@ -764,6 +764,8 @@
+@@ -810,6 +810,8 @@
  
  
  def render_call(chat, call):
@@ -38,7 +38,7 @@
      args = call["arguments"]
      if chat["call_format"] == "hermes":
          a = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
-@@ -853,6 +855,306 @@
+@@ -899,6 +901,306 @@
  ]
  
  
@@ -345,7 +345,7 @@
  def verify(template_text, chat, bos="", eos=""):
      """Returns [(name, ok, detail)]: template render vs simulate() for each conversation."""
      T = Template(template_text, bos, eos)
-@@ -865,7 +1167,7 @@
+@@ -911,7 +1213,7 @@
          if chat["call_format"] == "json" else []
      if chat.get("tools_format") == "xml":
          extra.append(("typed tool declarations", [{"role": "user", "content": "Edit it"}], TYPED_TOOLS))
@@ -354,7 +354,7 @@
          for kw in ({},) if chat["thinking"] != "toggle" else ({"enable_thinking": True}, {"enable_thinking": False}):
              label = name + (f" (enable_thinking={kw['enable_thinking']})" if kw else "")
              try:
-@@ -968,3 +1270,21 @@
+@@ -1025,3 +1327,21 @@
  
  if __name__ == "__main__":
      main()
