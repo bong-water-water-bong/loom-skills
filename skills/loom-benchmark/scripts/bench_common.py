@@ -180,6 +180,26 @@ class Package:
         content = message.get("content") or ""
         calls = chat_probe.render_calls(c, message.get("tool_calls") or [])   # wraps pythonic call lists
         answer = content + (c["content_call_separator"] if content and calls else "") + calls
+        # A format whose prompt leaves the channel to the model writes BOTH channel headers itself: harmony's
+        # generation prompt is "<|start|>assistant", so the reply opens "<|channel|>analysis<|message|>" and later
+        # "<|start|>assistant<|channel|>final<|message|>". Rebuild them or every reply differs from the golden at
+        # token 0 (engine#3876: gpt-oss-20b compared 0/24, gap "unpublished" / "not in golden top-5").
+        #
+        # Which formats those are is a property of the CARD, read from it: a card that declares chat.generation_prompt
+        # different from its assistant_prefix leaves the channel to the model; every other card's prompt already opened
+        # one (Gemma 4's "<|turn>model\n<|channel>thought\n", Qwen's "<|im_start|>assistant\n") and keeps the paths
+        # below. Two wrong tests are worth remembering: "the prompt ends with think_open or assistant_prefix" is true for
+        # Gemma 4's open channel too, and false for harmony, whose prompt is the bare "<|start|>assistant" that both
+        # headers are then written after.
+        open_, head = c.get("think_open") or "", c.get("assistant_prefix") or ""
+        gen = c.get("generation_prompt")
+        # `prompt is not None` stays part of the test: a caller that cannot say which prompt produced the reply gets the
+        # old behaviour rather than an invented header.
+        if on and reasoning and open_ and gen is not None and gen != head and prompt is not None:
+            text = open_ + reasoning
+            if answer or finished:
+                text += c.get("think_end", "</think>") + head + answer
+            return text
         if not (c.get("starts_in_reasoning") and on):
             return answer
         end = c.get("think_end", "</think>")
