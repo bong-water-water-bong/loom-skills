@@ -685,6 +685,10 @@ TEMPLATE_FILES = ("chat_template.jinja", "template.jinja")
 
 def kit_template(here=None):
     """The template a kit carries beside chat_probe.py (renderer v2), or None."""
+    # abspath, not realpath, on purpose: a slot whose chat_probe.py is a symlink to the starter must find
+    # the template beside the LINK (where port.sh and the gate's renderer dirs put it). realpath resolves
+    # the link to the starter's directory, which carries no chat_template.jinja, and returns None —
+    # measured both ways; test_a_symlinked_chat_probe_finds_the_template_beside_the_link pins it.
     here = here or os.path.dirname(os.path.abspath(__file__))
     for name in TEMPLATE_FILES:
         path = os.path.join(here, name)

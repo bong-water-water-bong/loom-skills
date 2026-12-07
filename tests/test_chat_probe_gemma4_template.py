@@ -110,6 +110,48 @@ class Gemma4RendererTest(unittest.TestCase):
             self.assertEqual(cp.kit_template(d), self.template)
             self.assertIsNone(cp.kit_template(d + "/nope"))
 
+    def test_a_kit_slot_auto_detects_the_template_with_no_arguments(self):
+        # The path the gate actually takes, and the only link no other arm covers: a kit slot is a copy of
+        # chat_probe.py beside the template, imported under its own module name, and `simulate()` is called
+        # with no `template=` while `kit_template()` is called with no `here=` — so the slot has to be found
+        # from `__file__`. A naming/`__file__` slip here re-breaks the gate with a green suite.
+        import importlib.util
+        import shutil
+        import tempfile
+        starter = ROOT / "skills/loom-port-llm/starter/chat_probe.py"
+        messages = [SYSTEM, {"role": "user", "content": "Weather in Paris?"}]
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(starter, Path(d, "chat_probe.py"))
+            shutil.copy(TEMPLATE, Path(d, "chat_template.jinja"))
+            spec = importlib.util.spec_from_file_location("kit_chat_probe", Path(d, "chat_probe.py"))
+            assert spec is not None and spec.loader is not None
+            slot = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(slot)
+            self.assertEqual(slot.kit_template(), self.template)      # here=None -> __file__ -> the slot
+            auto = slot.simulate(self.chat, messages, TOOLS, gen=True)  # template=None -> kit_template()
+            self.assertEqual(auto, self.render(messages, TOOLS))
+            self.assertIn("<|tool>declaration:get_weather{", auto)
+            self.assertNotIn('{"name": "get_weather"', auto)
+
+    def test_a_symlinked_chat_probe_finds_the_template_beside_the_link(self):
+        # The latently-broken case from the review, pinned: a slot whose chat_probe.py is a symlink to the
+        # starter keeps the template beside the LINK. abspath leaves the link in place and finds it;
+        # realpath resolves to the starter's directory and returns None (measured both ways).
+        import importlib.util
+        import shutil
+        import tempfile
+        starter = ROOT / "skills/loom-port-llm/starter/chat_probe.py"
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "chat_probe.py").symlink_to(starter)
+            shutil.copy(TEMPLATE, Path(d, "chat_template.jinja"))
+            spec = importlib.util.spec_from_file_location("kit_chat_probe_link", Path(d, "chat_probe.py"))
+            assert spec is not None and spec.loader is not None
+            slot = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(slot)
+            self.assertEqual(slot.kit_template(), self.template)
+            messages = [SYSTEM, {"role": "user", "content": "Weather in Paris?"}]
+            self.assertEqual(slot.simulate(self.chat, messages, TOOLS, gen=True), self.render(messages, TOOLS))
+
     def test_the_modelled_block_is_why_this_was_needed(self):
         # the card block's own model of the same request: OpenAI JSON, no <|tool> wrapper (the bug)
         modelled = cp.simulate(self.chat, [SYSTEM, {"role": "user", "content": "Weather in Paris?"}], TOOLS,
