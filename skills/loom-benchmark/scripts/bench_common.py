@@ -180,6 +180,37 @@ class Package:
         content = message.get("content") or ""
         calls = chat_probe.render_calls(c, message.get("tool_calls") or [])   # wraps pythonic call lists
         answer = content + (c["content_call_separator"] if content and calls else "") + calls
+        # A format whose prompt leaves the channel to the model writes BOTH channel headers itself: harmony's
+        # generation prompt is "<|start|>assistant", so the reply opens "<|channel|>analysis<|message|>" and later
+        # "<|start|>assistant<|channel|>final<|message|>". Rebuild them or every reply differs from the golden at
+        # token 0 (engine#3876: gpt-oss-20b compared 0/24, gap "unpublished" / "not in golden top-5").
+        #
+        # Which formats those are is a property of the CARD, read from it: a card that declares chat.generation_prompt
+        # different from its assistant_prefix leaves the channel to the model; every other card's prompt already opened
+        # one (Gemma 4's "<|turn>model\n<|channel>thought\n", Qwen's "<|im_start|>assistant\n") and keeps the paths
+        # below. Two wrong tests are worth remembering: "the prompt ends with think_open or assistant_prefix" is true for
+        # Gemma 4's open channel too, and false for harmony, whose prompt is the bare "<|start|>assistant" that both
+        # headers are then written after.
+        open_, head = c.get("think_open") or "", c.get("assistant_prefix") or ""
+        gen = c.get("generation_prompt")
+        # `prompt is not None` stays part of the test: a caller that cannot say which prompt produced the reply gets the
+        # old behaviour rather than an invented header. Both shapes are rebuilt: the reply that reasons first
+        # (analysis header, reasoning, close, final header) and the reply that answers straight in the final channel
+        # (final header, answer) - the second carries its header on the wire too, so dropping it still diverges at
+        # token 0 (pi-npuload review).
+        # `head.startswith(gen)` is what says the PROMPT left the rest of the header to the model, and it is load
+        # bearing: 32 other cards also declare gen != head but the other way round (gen "<|im_start|>assistant\n<think>\n",
+        # head "<|im_start|>assistant\n"), where head[len(gen):] is "" and this branch would strip the "</think>" the
+        # starts_in_reasoning path below rebuilds (pi-npuload review, measured on ggml-org-Qwen3-4B-loom).
+        if open_ and gen is not None and gen != head and head.startswith(gen) and prompt is not None:
+            if reasoning and on:
+                text = open_ + reasoning
+                if answer or finished:
+                    text += c.get("think_end", "</think>") + head + answer
+                return text
+            if answer:
+                # answered straight in the final channel: no analysis block, but its header is still on the wire
+                return head[len(gen):] + answer
         if not (c.get("starts_in_reasoning") and on):
             return answer
         end = c.get("think_end", "</think>")
