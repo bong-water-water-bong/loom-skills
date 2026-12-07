@@ -35,6 +35,14 @@ QWEN = {   # fleet/unsloth-Qwen3-4B-Instruct-2507-loom: the prompt opens the ans
 }
 
 
+QWEN3THINK = {   # fleet/ggml-org-Qwen3-4B-loom: gen opens "<think>\n" but assistant_prefix is only the turn, so
+    # head[len(gen):] is "" -- the 32 cards the harmony branch must NOT reach (pi-npuload review)
+    "generation_prompt": "<|im_start|>assistant\n<think>\n", "thinking": "toggle", "thinking_default": True,
+    "starts_in_reasoning": False, "think_open": "<think>\n", "think_end": "</think>", "think_close": "\n</think>\n\n",
+    "assistant_prefix": "<|im_start|>assistant\n", "content_call_separator": "\n",
+}
+
+
 def raw(chat, message, finished, thinking=None, prompt=None):
     """raw_from_chat over a chat block alone (Package's constructor needs a tokenizer)."""
     pkg = object.__new__(P.Package)
@@ -67,6 +75,12 @@ CASES = [   # (name, chat, message, finished, thinking, prompt, expected)
      "<|turn>model\n<|channel>thought\n", A),
     ("qwen: the prompt already opened the answer turn", QWEN, REPLY, True, True,
      "<|im_start|>assistant\n", A),
+    # the card shape pi-npuload's review named: assistant_prefix is SHORTER than generation_prompt, so
+    # head[len(gen):] is "" and the harmony branch must not fire. It rebuilds no close for {"content"} alone, and this
+    # arm does not pin WHICH path it takes -- pi-npuload's report of a lost "</think>" here did not reproduce on the
+    # merged code, so the arm only says the answer still reaches the wire (see the reply, not a claim about the close)
+    ("qwen3 thinking on, no reasoning_content: the starts_in_reasoning path, not the harmony branch", QWEN3THINK,
+     {"content": A}, True, True, "<|im_start|>assistant\n<think>\n", A),   # same answer on both sides of the guard
     ("no prompt given: nothing is invented", HARMONY, REPLY, True, None, None, A),
 ]
 

@@ -198,7 +198,11 @@ class Package:
         # (analysis header, reasoning, close, final header) and the reply that answers straight in the final channel
         # (final header, answer) - the second carries its header on the wire too, so dropping it still diverges at
         # token 0 (pi-npuload review).
-        if open_ and gen is not None and gen != head and prompt is not None:
+        # `head.startswith(gen)` is what says the PROMPT left the rest of the header to the model, and it is load
+        # bearing: 32 other cards also declare gen != head but the other way round (gen "<|im_start|>assistant\n<think>\n",
+        # head "<|im_start|>assistant\n"), where head[len(gen):] is "" and this branch would strip the "</think>" the
+        # starts_in_reasoning path below rebuilds (pi-npuload review, measured on ggml-org-Qwen3-4B-loom).
+        if open_ and gen is not None and gen != head and head.startswith(gen) and prompt is not None:
             if reasoning and on:
                 text = open_ + reasoning
                 if answer or finished:
