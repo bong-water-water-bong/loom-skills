@@ -124,10 +124,36 @@ else "$SV/serve.sh" "nightly-$slug" "$LOOM_PORT" amdgpu "$mem" "$pkg/model.json"
 curl -sf "$url/v1/models" >/dev/null || { echo "FAIL: loom-serve is not answering"; exit 1; }
 
 # 6. Gates (FORCE=1: a nightly verdict never reuses an earlier pass)
+# gates.out is the whole run's output, so one consumer that reads the file it is writing turns it into a feedback
+# loop: on 2026-12-09 that wrote 888 GB in 90 minutes on strixhalo and left /data five minutes from ENOSPC
+# (engine#4084). Two guards, both above the run: a kernel-enforced file-size limit (RLIMIT_FSIZE, so the runaway
+# write fails at the cap instead of growing past it) and a one-second watchdog that kills the run's process group
+# if anything still gets through. GATES_OUT_CAP is in bytes; the default 2 GiB is far above any real run (a
+# full-level gate writes a few MB).
 step "gates LEVEL=$level"
-FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1
-rc=$?
-grep -h "^GATES" "$out/gates.out" || tail -20 "$out/gates.out"
+GATES_OUT_CAP=${GATES_OUT_CAP:-$((2 * 1024 * 1024 * 1024))}
+setsid bash -c 'ulimit -f "$1" || exit 1; ulimit -c 0; shift; exec "$@"' _ "$(( GATES_OUT_CAP / 512 ))" \
+  env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1 &
+gate_pid=$!
+(
+  while kill -0 "$gate_pid" 2>/dev/null; do
+    sleep 1
+    sz=$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)
+    if [ "${sz:-0}" -gt "$GATES_OUT_CAP" ]; then
+      kill -TERM -"$gate_pid" 2>/dev/null
+      sleep 2
+      kill -KILL -"$gate_pid" 2>/dev/null
+      break
+    fi
+  done
+) &
+cap_pid=$!
+wait "$gate_pid"; rc=$?
+kill "$cap_pid" 2>/dev/null; wait "$cap_pid" 2>/dev/null
+if [ "$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)" -ge "$GATES_OUT_CAP" ]; then
+  echo "== gates.out reached its $GATES_OUT_CAP byte cap, so the gate run was stopped (rc=$rc); the cap is \
+GATES_OUT_CAP, not a gate failure" | tee -a "$out/gates_cap.log"
+fi
 cp "$bench"/gates.json "$bench"/gates_*.log "$out/" 2>/dev/null
 
 # 7. One summary for the workflow's table
