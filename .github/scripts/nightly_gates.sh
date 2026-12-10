@@ -134,7 +134,7 @@ curl -sf "$url/v1/models" >/dev/null || { echo "FAIL: loom-serve is not answerin
 step "gates LEVEL=$level"
 GATES_OUT_CAP=${GATES_OUT_CAP:-$((2 * 1024 * 1024 * 1024))}
 # FORCE=1 reruns the gates, but a stale verdict left by an earlier run would still be copied into out/ if this run
-dies before writing its own, so drop the previous ones first.
+# dies before writing its own, so drop the previous ones first.
 rm -f "$bench"/gates.json "$bench"/gates_*.log "$out"/gates.json "$out"/gates_*.log "$out"/gates_cap.killed
 setsid bash -c 'ulimit -f "$1" || exit 1; ulimit -c 0; shift; exec "$@"' _ "$(( GATES_OUT_CAP / 1024 ))" \
   env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1 &
