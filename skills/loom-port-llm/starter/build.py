@@ -91,9 +91,9 @@ _tuned = cfg.get("drafter") or {}
 _depth = a.draft_depth or (_tuned.get("depth") if _tuned.get("kind") == a.draft else None) or 3   # draft/tune.py's choice
 DRAFT = {"kind": a.draft, "depth": max(1, min(7, _depth))} if a.draft != "none" else None
 
-# ABI 2 is the plain starter's non-draft path. A reference-example kit carries a
-# hand-ported starter.patch against the ABI 1 templates, and the draft emitter
-# still patches them too; both move to ABI 2 as staged follow-ups (engine#4087).
+# ABI 2 is staged behind LOOM_ABI2=1 (default: ABI 1). ABI 1 runs unchanged on
+# 0.3.0 and is ~18x faster in decode (engine#4087: starter ABI 2 vs ABI 1 A/B);
+# reference-example kits and the draft emitter patch the ABI 1 templates anyway.
 def _kit_example():
     try:
         with open(os.path.join(HERE, "KIT_SOURCE"), encoding="utf-8") as f:
@@ -102,7 +102,7 @@ def _kit_example():
         return None
 
 
-ABI2 = not DRAFT and not _kit_example()
+ABI2 = os.environ.get("LOOM_ABI2") == "1" and not DRAFT and not _kit_example()
 template_dir = os.path.join(HERE, "templates", "abi2") if ABI2 else os.path.join(HERE, "templates")
 # The model's generator choices (skills/loom-kb: registry defaults, scope.json rules, llm_config "choices"): resolved once, exported
 # as the environment gen_llm.py and its subprocesses read. A registered variable the caller set wins and marks the build dirty.

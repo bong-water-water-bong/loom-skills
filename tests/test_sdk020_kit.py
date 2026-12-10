@@ -180,6 +180,6 @@ class StarterAbi2Tests(unittest.TestCase):
 
     def test_build_selects_abi2_only_for_the_plain_non_draft_starter(self):
         text = (ROOT / "skills" / "loom-port-llm" / "starter" / "build.py").read_text()
-        self.assertIn("ABI2 = not DRAFT and not _kit_example()", text)
+        self.assertIn('ABI2 = os.environ.get("LOOM_ABI2") == "1" and not DRAFT and not _kit_example()', text)
         self.assertIn('"version": 2 if ABI2 else 1', text)
 
