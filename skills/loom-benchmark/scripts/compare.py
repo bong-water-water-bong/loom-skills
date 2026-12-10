@@ -162,6 +162,11 @@ for g in json.load(open(a.golden)):
     gold = g["ids"]
     if not published and n >= len(got):   # the reply is a prefix of the golden only because generated tokens never
         n, gap, near = len(got), "unpublished", False   # reached it (a divergence inside the reply decides by itself)
+        # Say which "unpublished" this is: this gate never reads Loom's log-probs (every gap is llama.cpp's, from the
+        # golden), so it is the reply text, not a sampler capability (engine#3876).
+        print(f"       unpublished: the reply text carries {len(got)} tokens, usage.completion_tokens says "
+              f"{(r.get('usage') or {}).get('completion_tokens')} — generated tokens never reached the text "
+              f"(a channel or output parser dropped them), not a log-probs gap", flush=True)
     full = n >= min(len(gold), len(got)) and (extended and len(got) >= len(gold) or abs(len(got) - len(gold)) <= 1)
     bad = not near
     rows.append({"prompt": g["prompt"][:80], "prompt_tokens": g.get("prompt_tokens"), "golden_tokens": len(gold), "matched": n,
