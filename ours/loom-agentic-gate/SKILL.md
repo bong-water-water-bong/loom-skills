@@ -167,7 +167,25 @@ is queried across machines and a missing `exp` has to fail loudly.
 Bottom-up, in this order (`workflows/oracles/ggml-llama-cpp`): scalar block decode → exact encoder bytes → raw blocks
 sliced from the pinned GGUF → differential over blocks/rows/tails/strides → full semantic cut with captured tensors →
 deterministic model output. Repacking before the first differential can produce a correct kernel for the wrong
-deployment contract; a passing NumPy kernel test is rung 1, not the ladder.
+deployment contract.
+
+**Where our port tests actually sit** (measured, not assumed): `loom-port-llm/starter/make_kernel_tests.py` feeds the
+kernel the **raw quantized bytes** — `save(tag + "_w", raw(name))` writes `np.asarray(T[name].data).view(np.int8)`
+straight from the GGUF — and compares against `dequantize()` output with `atol(1.0e-4) rtol(1.0e-3)`. That is **rung 1
+plus the weights of rung 3**: the format is real, the block layout is the deployment's, but the shapes are synthetic
+(`rng.standard_normal((tg, K))` inputs, one tensor per `(format, K)` pair) rather than the model's own rows, tails and
+strides. Two gaps follow from that, and they are the ones to close:
+
+1. **Tails and strides.** A differential drawn from the pinned GGUF's own rows at its real `ne[]`/`nb[]` catches the
+   row-tail and stride mistakes a `(tg, K)` reshape of the same tensor cannot. Take the slice by byte range from the
+   tensor's `nb`, not by re-deriving a shape.
+2. **The access sanitizer.** `run_kernel_tests.sh:21` mentions `--sanitizer=access` only as a commented
+   `KTEST_LOOM_ARGS` example. Turn it on for the differential rung: an out-of-bounds read that happens to land in the
+   same tensor passes a numeric comparison and fails the sanitizer, and that failure is the one worth having before a
+   model run.
+
+Read the ladder from the bottom each time a new kernel or format appears, and do not skip rung 3 because rung 1 is green:
+`numpy → dequantize → @@` proves the arithmetic, `GGUF row → kernel → same row` proves the *deployment contract*.
 
 Prove the lowered physical envelope rather than assuming it:
 `loom-test FILE.loom --case=@raw_gguf_differential --device=amdgpu --sanitizer=access`. `check.benchmark` cases name a
