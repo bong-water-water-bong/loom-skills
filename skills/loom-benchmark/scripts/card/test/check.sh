@@ -458,7 +458,7 @@ assert g == dict(old['presets']['chat']['execution'], prefill_capacity=512, cont
 assert sorted(i['devices']) == sorted(['strix-halo', 'radeon-r9700', 'gfx1201-16gb', 'gfx1150']), list(i['devices'])
 dv = i['devices']
 qs = dv['gfx1201-16gb'].pop('quick_start'); assert qs['preset'] == 'chat-16gb' and qs['args'] == dv['gfx1201-16gb']['serve_args'], qs
-assert dv['gfx1201-16gb'] == {'state': 'not_measured', 'serve_args': ['--memory_bytes=15000000000', '--state_slab_bytes=4mib', '--weight_slab_bytes=64mib', '--parameter_mode=preload'], 'memory_bytes': 15000000000,
+assert dv['gfx1201-16gb'] == {'state': 'not_measured', 'serve_args': ['--memory_bytes=15000000000', '--state_slab_bytes=4mib', '--weight_slab_bytes=64mib'], 'memory_bytes': 15000000000,
                                  'served_context': 18432, 'shares_section_with': 'radeon-r9700'}, dv['gfx1201-16gb']
 assert dv['gfx1150']['served_context'] == 16384 and dv['gfx1150']['serve_args'] == [] and c.has_results(dv['gfx1150']) and dv['gfx1150']['gates']
 assert {s['kind'] for s in i['sources'].values() if s['device'] and 'gfx1150' in (s['device'].get('gpu') or '')} == {'machine'}

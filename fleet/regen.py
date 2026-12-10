@@ -12,7 +12,7 @@
   regen.py ingest  S.json                                  card from the job (perf / gates / roofline / build + render --check), per model
   regen.py publish S.json [--dry-run]                      card-only upload to loom-fun-staging (never loom-fun/*)
   regen.py rerender [--slugs S... | --all] [--work DIR] [--dry-run]   re-render the PUBLISHED staging cards from their own info.json + package files (no state, no
-                   measurement: a template or serve-rule change such as --parameter_mode=preload); uploads README.md / REPORT.md only (card-only), staging org only
+                   measurement: a template or serve-rule change such as --pool_backing=fixed); uploads README.md / REPORT.md only (card-only), staging org only
   regen.py status  S.json [--status-json status.json]      table; with --status-json: models.<slug>.<gpu> = stage / verdict / run for the dashboard
   regen.py accept  S.json SLUG... --note TEXT              a person's call: greedy text differs only at a near-tie, decide again with that accepted
   regen.py accept-regression S.json SLUG... --note TEXT   SDK modes: publish a CONFIRMED slowdown as measured (the note names its explanation)
@@ -20,7 +20,7 @@
 
 Modes. sdk-ab: the SDK migration's A/B (ab_jobs.py --sdk-ab): per model and device ONE job, ABBA on one runner: variant "fun" = the published staging card
   (the staging repo's head at plan time) on its own SDK pin (hrx-loom 0.1.0), variant "staging" = the package built in the job from the job's branch on
-  hrx-loom 0.2.0 (devlab_perf.sh per-variant SDK roots), plus the card job's gates and llama.cpp baselines. `collect` writes per model and device the
+  hrx-loom 0.3.0 (devlab_perf.sh per-variant SDK roots), plus the card job's gates and llama.cpp baselines. `collect` writes per model and device the
   % delta new vs old per metric (state: perf = {decode, prefill, longctx, 4stream}, positive = v0.2 faster); a metric more than 3 % slower
   triggers ONE confirming -r2 job, confirmed in both runs = needs_decision with the numbers; `ingest` builds the v0.2 card from the job (its own
   measurement; the delta goes into the publish message); `status --status-json` also writes models.<slug>.perf.<gpu>.
@@ -90,8 +90,8 @@ SDK_MODES = ("sdk-ab", "sdk-loom")   # sdk-loom: Loom only on the new SDK, delta
 # sdk-ab: the metric of each reported delta (card_lib.METRIC_KEYS rows) and the ratchet: slower than this fraction on a metric = a confirming run
 SDK_METRICS = {"decode": "decode", "prefill": "prefill_8k", "longctx": "decode_32k", "4stream": "streams4"}
 SDK_REGRESSION = 0.03
-# old side = "card": the pin of the published card (pin-less = 0.1.0; Flash-Next's card is pinned to a 0.2.0 dev build)
-SDK_OLD, SDK_NEW = "card", "0.2.0"
+# old side = "card": the pin of the published card (pin-less = 0.1.0; a 0.2 card keeps its own pin)
+SDK_OLD, SDK_NEW = "card", "0.3.0"
 
 
 def now():
@@ -128,8 +128,8 @@ def hf_head(repo):
 
 def new_sdk_pin(pin):
     """True for a package pinned to the SDK this migration moves TO (SDK_NEW or one of its release candidates): every other pin, or none, is an
-    old card (0.1.0; Flash-Next's 0.2.0.dev0 CI build is its "previous" SDK)"""
-    base = SDK_NEW.split("rc")[0]   # works for SDK_NEW = "0.2.0rc1" and, after the final release, "0.2.0" alike
+    old card (0.1.0 or 0.2.0)"""
+    base = SDK_NEW.split("rc")[0]   # works for SDK_NEW = "0.3.0rc1" and, after the final release, "0.3.0" alike
     return bool(pin) and (pin == base or str(pin).startswith(base + "rc"))
 
 
@@ -227,7 +227,7 @@ def generator_cmd(st, device, slugs, suffix=""):
     if st["mode"] in ("ab", "logits", *SDK_MODES):   # logits: ab_jobs.py's job of the pinned staging package, steps cut down in gen_jobs
         cmd = [PY, os.path.join(SCRIPTS, "ab_jobs.py"), "--device", device, "--gates", d["gates"], "--new-org", d["new_org"], "--old-org", d["old_org"]]
         if st["mode"] == "sdk-ab":
-            cmd += ["--sdk-ab", "--old-sdk", SDK_OLD, "--new-sdk", SDK_NEW, "--baselines"]   # the v0.2 card's own table needs the llama.cpp rows of the same job
+            cmd += ["--sdk-ab", "--old-sdk", SDK_OLD, "--new-sdk", SDK_NEW, "--baselines"]   # the previous card's own table needs the llama.cpp rows of the same job
         elif st["mode"] == "sdk-loom":   # the new package alone; a confirming job (suffix -r2) is the sdk-ab ABBA of that model without baselines
             cmd += ["--sdk-ab", "--old-sdk", SDK_OLD, "--new-sdk", SDK_NEW] + ([] if suffix else ["--loom-only"])
         if d.get("refs"):

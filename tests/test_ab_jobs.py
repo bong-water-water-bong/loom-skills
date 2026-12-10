@@ -112,9 +112,9 @@ class SdkAb(unittest.TestCase):
     def test_strix_variants_name_their_sdk_and_the_new_one_is_built(self):
         j = self.jobs("strix-halo")
         v = {x["name"]: x for x in j["variants"]}
-        self.assertEqual(j["sdk"], "0.2.0")
-        self.assertEqual((v["fun"]["sdk"], v["funnd"]["sdk"]), ("0.1.0", "0.1.0"))
-        self.assertEqual((v["staging"]["sdk"], v["stagingnd"]["sdk"]), ("0.2.0", "0.2.0"))
+        self.assertEqual(j["sdk"], "0.3.0")
+        self.assertEqual((v["fun"]["sdk"], v["funnd"]["sdk"]), ("card", "card"))
+        self.assertEqual((v["staging"]["sdk"], v["stagingnd"]["sdk"]), ("0.3.0", "0.3.0"))
         self.assertEqual(v["fun"]["card"], f"loom-fun-staging/{FAST}@abc")
         for n in ("staging", "stagingnd"):
             self.assertEqual(v[n]["build"], {})
@@ -154,7 +154,7 @@ class SdkAb(unittest.TestCase):
         for device in ("strix-halo", "radeon-r9700"):
             j = self.loom_only(device)
             self.assertEqual({v["name"] for v in j["variants"]}, {"staging", "stagingnd"})
-            self.assertEqual(j["sdk"], "0.2.0")
+            self.assertEqual(j["sdk"], "0.3.0")
             steps = j["steps"]
             self.assertEqual([s for s in steps if s.startswith("perf:") and ":long" not in s], ["perf:staging:1"] * 6)   # the fast model's 6 sessions, as the ABBA job
             self.assertEqual([s for s in steps if s.startswith("c4:")], ["c4:stagingnd"] * 4)

@@ -22,8 +22,8 @@ Serve flags (recorded in the result):
 - --memory_bytes=15000000000: the board reports 17.1 GB; a desktop session holds about 1.5 GB of it.
 - --state_slab_bytes=4mib: elastic state commits in slabs per KV plane; the default 64 MiB x 82 planes (Qwen3-8B with its drafter)
   is 5.5 GB committed before the first request, and the context that fits drops from 32k to 7k.
-- --parameter_mode=preload: a stock Ubuntu desktop has an 8 MB RLIMIT_MEMLOCK; the default file mode pins io_uring buffers and
-  the weights never load ("buffer pin preparation failed (12)"). Not needed where `ulimit -l` is unlimited.
+- --parameter_mode=file (the 0.3 default; omit it): hrx-loom 0.2 needed preload on a stock Ubuntu desktop (8 MB RLIMIT_MEMLOCK; the 0.2
+  default file mode pinned io_uring buffers and the weights never loaded), but 0.3 rejects the preload flag.
 """
 import argparse
 import json
@@ -57,7 +57,7 @@ def main(argv=None):
     ap.add_argument("--loom-root", default=os.environ.get("LOOM_ROOT", os.path.expanduser("~/loom")))
     ap.add_argument("--memory-bytes", type=int, default=15_000_000_000)
     ap.add_argument("--port", type=int, default=8080)
-    ap.add_argument("--parameter-mode", default="preload", help="loom-serve --parameter_mode (preload: hosts with an 8 MB RLIMIT_MEMLOCK; file: the SDK default)")
+    ap.add_argument("--parameter-mode", default="file", help="loom-serve --parameter_mode (file: the 0.3 default, no flag; preload: a 0.2-only stock-host workaround)")
     ap.add_argument("--prefill-capacity", type=int, help="serve through a deployment document with this prefill_capacity")
     ap.add_argument("--weight-slab-bytes", help="loom-serve --weight_slab_bytes (default 1 GiB): smaller slabs for a package whose weights leave "
                     "less than a 1 GiB workspace slab of the budget (LFM2.5-24B: 64mib with --prefill-capacity 256)")

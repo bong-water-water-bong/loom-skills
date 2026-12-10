@@ -80,7 +80,7 @@ class DeviceRegistry(unittest.TestCase):
                          {"name": 'AMD Ryzen AI Max+ 395 "Strix Halo"', "short": "Strix Halo", "arch": "gfx1151", "memory": None,
                           "roofline": "strix-halo", "memory_bytes": None, "runner": "Strix Halo", "tag": "strix-halo",
                           "serve_args": ["--pool_backing=fixed"],
-                          "preload_max_weight_bytes": 40_000_000_000})   # Strix Halo is served like the R9700 (hrx-loom 0.2.0's elastic backing costs its prefill)
+                          "preload_max_weight_bytes": 40_000_000_000})   # 0.2 re-render only (hrx-loom 0.2.0's elastic backing costs its prefill)
         self.assertEqual({k: v for k, v in g["radeon-r9700"].items() if k not in ("detect", "preset_suffix")},
                          {"name": "AMD Radeon AI PRO R9700", "short": "Radeon AI PRO R9700", "arch": "gfx1201", "memory": "32 GB",
                           "roofline": "radeon-r9700s", "memory_bytes": 34_000_000_000, "runner": "R9700", "tag": "radeon-r9700",

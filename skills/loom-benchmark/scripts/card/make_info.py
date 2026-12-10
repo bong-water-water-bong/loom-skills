@@ -326,7 +326,7 @@ def write_device_preset(pkg_dir, gpu, doc, entry):
 
 def device_meta(gpu, doc, entry, feats, weight_bytes=None):
     """The devices entry fields a fleet/devices entry gives its GPU on a card: how it is served and the context it admits."""
-    # a file entry's own flags as they are; else the GPU's registry flags plus --parameter_mode=preload where the device's preload rule says so
+    # a file entry's own flags as they are; else the GPU's registry flags (SDK 0.3 dropped the preload workaround)
     args = list(entry["serve_args"]) if "serve_args" in entry else card_serve_args(gpu, weight_bytes)
     m = {"serve_args": args}
     mem = next((int(x.split("=", 1)[1]) for x in args if x.startswith("--memory_bytes=") and x.split("=", 1)[1].isdigit()), None)
