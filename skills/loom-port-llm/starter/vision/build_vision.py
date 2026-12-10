@@ -193,6 +193,8 @@ def write_component(pkg, card, vcfg, vc, max_rows=None):
 # starting at p is (t, h, w) = (p, p + r, p + c)). encode_epoch gives the device a per-span offset
 # (source - KV position) after the plan, and, in media epochs, explicit (t, h, w) in record words 4..6.
 def mrope_control(text, merge_px):
+    # ABI 2 renamed encode_epoch's packet capacities to token counts; the draft path still uses ABI 1.
+    caps = "%first_token_count, %next_token_count" if "%first_token_count" in text else "%first_packet_capacity, %next_packet_capacity"
     text = _sub(text, '''  %transfer_offset = index.constant 8 : offset
   %transfers = buffer.view %control_state[%transfer_offset] : buffer -> view<2x5xi64>''', f'''  // M-RoPE: per-span source-position offset after the plan; media records carry (t, h, w)
   %mr_total = scalar.addi %first_count, %next_count : i32
@@ -212,7 +214,7 @@ def mrope_control(text, merge_px):
     view.store %mr_delta, %mr_table[%mr_s] : i32, view<[%mr_spans]xi32>
   }}
   scf.if %has_media {{
-    %mr_cap = scalar.addi %first_packet_capacity, %next_packet_capacity : i32
+    %mr_cap = scalar.addi {caps} : i32
     func.call @vision_mrope_records(%plan, %media_plan, %media_count, %mr_cap, %tokens, %mr_total) : (buffer, buffer, i32, i32, buffer, i32)
   }}
   %transfer_offset = index.constant 8 : offset
