@@ -201,6 +201,10 @@ def build(a, cfg, cdir, tokenizer):
     bench["generator"] = generator_stamp()
     from kb_choices import exempt_block  # noqa: E402
     bench["resolved"] = exempt_block("catalog package: hand-written programs, no generator runs")
+    if isinstance(bench.get("chat"), dict):   # same derivation as build.py: the controller's tags are the wrapper
+        for tag, wrapper in (("tool_decl_open", "tools_prefix"), ("tool_decl_close", "tools_suffix")):
+            if bench["chat"].get(tag) and not bench["chat"].get(wrapper):
+                bench["chat"][wrapper] = bench["chat"][tag]
     json.dump({k: v for k, v in bench.items() if v is not None}, open(os.path.join(pkg, "llm_config.json"), "w"), indent=1)
 
     print("package:", os.path.join(pkg, "model.json"), f"(model id {model_id!r}; catalog variant {variant}, preset {pname})")

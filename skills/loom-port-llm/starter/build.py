@@ -766,6 +766,13 @@ if call_format not in CALL_FORMATS:
     custom_chat = os.path.join(chat_dir, call_format + ".loom")
     if not os.path.isfile(custom_chat) or os.path.dirname(os.path.realpath(custom_chat)) != chat_dir:
         sys.exit(f"chat format {call_format!r} has no local kit controller")
+# A controller names its declaration tags in tool_decl_open/tool_decl_close (read through @@HEX_CHAT:...); the generic
+# @tools_body wraps declarations with tools_prefix/tools_suffix. A block that carries the first pair and leaves the
+# second empty renders `<|tool>declaration:...<tool|>` under the controller and bare JSON under the generic renderer
+# (engine#3879's Gemma 4 cards), so the wrapper is derived from the tags whenever it is empty.
+for tag, wrapper in (("tool_decl_open", "tools_prefix"), ("tool_decl_close", "tools_suffix")):
+    if chat.get(tag) and not chat.get(wrapper):
+        chat[wrapper] = chat[tag]
 subs = {
     "@@POS_BYTES@@": str(pos_bytes), "@@PLANES@@": str(2 * kv_layers), "@@BLOCK_BYTES@@": str(16 * pos_bytes),
     "@@RECURRENT_BYTES@@": str(recurrent_bytes or 4),
