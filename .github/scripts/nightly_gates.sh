@@ -126,18 +126,27 @@ curl -sf "$url/v1/models" >/dev/null || { echo "FAIL: loom-serve is not answerin
 # 6. Gates (FORCE=1: a nightly verdict never reuses an earlier pass)
 # gates.out is the whole run's output, so one consumer that reads the file it is writing turns it into a feedback
 # loop: on 2026-12-09 that wrote 888 GB in 90 minutes on strixhalo and left /data five minutes from ENOSPC
-# (engine#4084). Two guards, both above the run: a kernel-enforced file-size limit (RLIMIT_FSIZE, so the runaway
-# write fails at the cap instead of growing past it) and a one-second watchdog that kills the run's process group
-# if anything still gets through. GATES_OUT_CAP is in bytes; the default 2 GiB is far above any real run (a
-# full-level gate writes a few MB).
+# (engine#4084). The cap is kernel-enforced (RLIMIT_FSIZE) and applies to the ONE process that writes gates.out --
+# a `cat` at the end of a pipe, not the gate run -- because the limit is per process and inherited: capping the whole
+# run also capped every file the gate writes, and the safetensors path legitimately writes files larger than 2 GiB
+# (vLLM's venv wheels on first use, and large-model shards pulled into the HF cache). Measured with stubs at a
+# 262,144-byte cap: a gate that writes its own 5,000,000-byte file keeps it whole (5,000,000 B, rc 0), a runaway
+# writer stops at exactly 262,144 B, and the gate's own rc passes through (0 and 42 both observed). A one-second
+# watchdog still kills the run's process group if anything grows the file past the cap another way. GATES_OUT_CAP is
+# in bytes; the default 2 GiB is far above any real run (a full-level gate writes a few MB).
 # bash's ulimit -f counts 1024-byte blocks (POSIX would say 512, which is why /1024 and not /512).
 step "gates LEVEL=$level"
 GATES_OUT_CAP=${GATES_OUT_CAP:-$((2 * 1024 * 1024 * 1024))}
 # FORCE=1 reruns the gates, but a stale verdict left by an earlier run would still be copied into out/ if this run
 # dies before writing its own, so drop the previous ones first.
 rm -f "$bench"/gates.json "$bench"/gates_*.log "$out"/gates.json "$out"/gates_*.log "$out"/gates_cap.killed
-setsid bash -c 'ulimit -f "$1" || exit 1; ulimit -c 0; shift; exec "$@"' _ "$(( GATES_OUT_CAP / 1024 ))" \
-  env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1 &
+setsid bash -c '
+  cap_blocks=$1; log=$2; shift 2
+  ulimit -c 0                                  # no core dumps from the gate run either
+  "$@" 2>&1 | ( ulimit -f "$cap_blocks" || exit 1; ulimit -c 0; exec cat > "$log" )
+  exit ${PIPESTATUS[0]}                        # the GATE's status, not the catcher's
+' _ "$(( GATES_OUT_CAP / 1024 ))" "$out/gates.out" \
+  env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" &
 gate_pid=$!
 (
   while kill -0 "$gate_pid" 2>/dev/null; do
