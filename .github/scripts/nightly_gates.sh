@@ -137,6 +137,10 @@ curl -sf "$url/v1/models" >/dev/null || { echo "FAIL: loom-serve is not answerin
 # bash's ulimit -f counts 1024-byte blocks (POSIX would say 512, which is why /1024 and not /512).
 step "gates LEVEL=$level"
 GATES_OUT_CAP=${GATES_OUT_CAP:-$((2 * 1024 * 1024 * 1024))}
+# `ulimit -f` takes 1024-byte blocks, so the kernel's limit is the cap ROUNDED DOWN to a block: with a cap that is not a
+# multiple of 1024 the log stops at GATES_OUT_CAP_EFF, which is below GATES_OUT_CAP, and the "reached its cap" line below
+# would never fire (review, coderabbit on this PR). One variable, used by the limit, the watchdog and both diagnostics.
+GATES_OUT_CAP_EFF=$(( (GATES_OUT_CAP / 1024) * 1024 ))
 # FORCE=1 reruns the gates, but a stale verdict left by an earlier run would still be copied into out/ if this run
 # dies before writing its own, so drop the previous ones first.
 rm -f "$bench"/gates.json "$bench"/gates_*.log "$out"/gates.json "$out"/gates_*.log "$out"/gates_cap.killed
@@ -146,14 +150,14 @@ setsid bash -c '
   "$@" 2>&1 | ( ulimit -f "$cap_blocks" || exit 1; ulimit -c 0; exec cat > "$log" )
   exit ${PIPESTATUS[0]}                        # the GATE status, not the catcher status (no apostrophes: these
                                                # words live inside a single-quoted bash -c, and one closes it)
-' _ "$(( GATES_OUT_CAP / 1024 ))" "$out/gates.out" \
+' _ "$(( GATES_OUT_CAP_EFF / 1024 ))" "$out/gates.out" \
   env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" &
 gate_pid=$!
 (
   while kill -0 "$gate_pid" 2>/dev/null; do
     sleep 1
     sz=$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)
-    if [ "${sz:-0}" -gt "$GATES_OUT_CAP" ]; then
+    if [ "${sz:-0}" -gt "$GATES_OUT_CAP_EFF" ]; then
       kill -TERM -"$gate_pid" 2>/dev/null
       sleep 2
       kill -KILL -"$gate_pid" 2>/dev/null
@@ -167,13 +171,15 @@ wait "$gate_pid"; rc=$?
 kill "$cap_pid" 2>/dev/null; wait "$cap_pid" 2>/dev/null
 sz=$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)
 if [ -f "$out/gates_cap.killed" ]; then
-  echo "== gates.out passed its $GATES_OUT_CAP byte cap (${sz} B), so the watchdog stopped the gate run (rc=$rc); \
-the cap is GATES_OUT_CAP, not a gate failure" | tee -a "$out/gates_cap.log"
-elif [ "${sz:-0}" -ge "$GATES_OUT_CAP" ]; then
+  echo "== gates.out passed its $GATES_OUT_CAP_EFF byte cap (${sz} B; GATES_OUT_CAP=$GATES_OUT_CAP, rounded down to \
+1024-byte blocks for RLIMIT_FSIZE), so the watchdog stopped the gate run (rc=$rc); the cap is GATES_OUT_CAP, not a gate \
+failure" | tee -a "$out/gates_cap.log"
+elif [ "${sz:-0}" -ge "$GATES_OUT_CAP_EFF" ]; then
   # reached (and stopped by RLIMIT_FSIZE) but the watchdog never had to fire: report the size, not a stop we
   # cannot attribute
-  echo "== gates.out reached its $GATES_OUT_CAP byte cap (${sz} B) and the run ended (rc=$rc); the cap is \
-GATES_OUT_CAP, not a gate failure" | tee -a "$out/gates_cap.log"
+  echo "== gates.out reached its $GATES_OUT_CAP_EFF byte cap (${sz} B; GATES_OUT_CAP=$GATES_OUT_CAP, rounded down to \
+1024-byte blocks for RLIMIT_FSIZE) and the run ended (rc=$rc); the cap is GATES_OUT_CAP, not a gate failure" \
+    | tee -a "$out/gates_cap.log"
 fi
 cp "$bench"/gates.json "$bench"/gates_*.log "$out/" 2>/dev/null
 

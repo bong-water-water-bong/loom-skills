@@ -26,14 +26,14 @@ SMALL_CAP = 256 * 1024  # bytes; the real default is 2 GiB
 
 
 def step6_block():
-    """The shipped step-6 launcher, verbatim: the setsid line through `gate_pid=$!`.
+    """The shipped step-6 block, verbatim: from the cap default through the cap diagnostics.
 
     Sliced rather than re-typed, so the test cannot drift from the script it is asserting about.
     """
     text = SCRIPT.read_text(encoding="utf-8")
-    start = text.index("setsid bash -c '")
-    end = text.index("gate_pid=$!", start) + len("gate_pid=$!")
-    return text[start:end]
+    start = text.index("GATES_OUT_CAP=${GATES_OUT_CAP:-")
+    end = text.index('cp "$bench"/gates.json', start)
+    return text[start:end].rstrip()
 
 
 class GatesOutCapTests(unittest.TestCase):
@@ -58,15 +58,16 @@ class GatesOutCapTests(unittest.TestCase):
             "#!/bin/bash\n"
             "set -u\n"
             "step() { :; }\n"
-            'level=quick; B=%s; pkg=p; url=u; gguf=g; bench=b; LLAMA_PORT=1; out=%s\n'
-            "GATES_OUT_CAP=%d\n"
+            'level=quick; B=%s; pkg=p; url=u; gguf=g; bench=%s; LLAMA_PORT=1; out=%s\n'
+
             "%s\n"
             'wait "$gate_pid"; rc=$?\n'
-            'echo "rc=$rc"\n' % (self.temp, self.temp, cap, step6_block()),
+            'echo "rc=$rc"\n' % (self.temp, self.temp, self.temp, step6_block()),
             encoding="utf-8",
         )
         os.chmod(harness, 0o755)
-        p = subprocess.run([self.bash, harness], capture_output=True, text=True, timeout=120)
+        env = dict(os.environ, GATES_OUT_CAP=str(cap))
+        p = subprocess.run([self.bash, harness], capture_output=True, text=True, timeout=120, env=env)
         m = re.search(r"rc=(-?\d+)", p.stdout)
         rc = int(m.group(1)) if m else None
         size = os.path.getsize(out) if os.path.exists(out) else 0
@@ -91,6 +92,18 @@ class GatesOutCapTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertLess(size, SMALL_CAP)
         self.assertEqual(own, 5000000, "the cap must not reach a file the gate writes itself")
+
+    def test_a_cap_off_the_block_boundary_still_reports_the_cap_stop(self):
+        """`ulimit -f` takes 1024-byte blocks, so the kernel limit rounds DOWN; the diagnostic must not miss it."""
+        cap = 1500000                      # not a multiple of 1024 -> effective limit 1499136
+        rc, size, _ = self.run_step6('exec /usr/bin/yes "== agent OK"\n', cap=cap)
+        self.assertEqual(size, (cap // 1024) * 1024)
+        self.assertLess(size, cap, "the effective limit is the cap rounded down")
+        log = Path(self.temp, "gates_cap.log")
+        self.assertTrue(log.exists(), "a run stopped at the rounded cap must still leave gates_cap.log")
+        text = log.read_text(encoding="utf-8")
+        self.assertIn(str((cap // 1024) * 1024), text, "the diagnostic names the effective limit")
+        self.assertIn(str(cap), text, "and the configured cap beside it")
 
     def test_unbounded_writer_stops_at_the_cap(self):
         rc, size, _ = self.run_step6('exec /usr/bin/yes "== agent OK"\n')
