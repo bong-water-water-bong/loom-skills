@@ -144,7 +144,8 @@ setsid bash -c '
   cap_blocks=$1; log=$2; shift 2
   ulimit -c 0                                  # no core dumps from the gate run either
   "$@" 2>&1 | ( ulimit -f "$cap_blocks" || exit 1; ulimit -c 0; exec cat > "$log" )
-  exit ${PIPESTATUS[0]}                        # the GATE's status, not the catcher's
+  exit ${PIPESTATUS[0]}                        # the GATE status, not the catcher status (no apostrophes: these
+                                               # words live inside a single-quoted bash -c, and one closes it)
 ' _ "$(( GATES_OUT_CAP / 1024 ))" "$out/gates.out" \
   env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" &
 gate_pid=$!
