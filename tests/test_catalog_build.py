@@ -28,7 +28,7 @@ def card():
 
 
 class CatalogBuild(unittest.TestCase):
-    def build(self, memory, *args, **env_extra):
+    def build(self, memory, *args, chat=None, **env_extra):
         tmp = Path(tempfile.mkdtemp())
         kit = tmp / "kit"
         subprocess.run(["cp", "-r", str(STARTER), str(kit)], check=True)
@@ -48,7 +48,8 @@ class CatalogBuild(unittest.TestCase):
             (gguf / n).write_bytes(b"x")
         (tmp / "cfg.json").write_text(json.dumps({"name": "Fake Model", "gguf": str(gguf / "q-1-of-2.gguf"), "context_length": 262144,
                                                   "chat": {"generation_prompt_plain": "", "call_format": "x",
-                                                           "tool_item_prefix": "", "history_think_scope": "all"}}))
+                                                           "tool_item_prefix": "", "history_think_scope": "all",
+                                                           **(chat or {})}}))
         (tmp / "tok.json").write_text('{"added_tokens": []}')
         env = {k: v for k, v in os.environ.items() if k not in ("SPEC", "DRAFT", "CATALOG", "LOOM_MEMORY_CAP_GIB")} | env_extra
         r = subprocess.run([sys.executable, str(kit / "build.py"), str(tmp / "cfg.json"), str(tmp / "pkg"), "--tokenizer",
@@ -85,6 +86,22 @@ class CatalogBuild(unittest.TestCase):
         self.assertIsNone(json.loads((pkg / "llm_config.json").read_text()).get("draft"))
         self.assertFalse((pkg / "model_target.json").exists())
         self.assertEqual(m["presets"]["chat"]["memory"]["weights_bytes"], 10 * GIB)   # the resident figure, not the catalog's
+
+    def test_declaration_tags_fill_an_empty_tools_wrapper(self):
+        # a block that names its declaration tags twice (controller tags + the generic wrapper) must not ship with
+        # the second spelling empty: engine#3879's Gemma 4 cards rendered bare JSON that way (build.py derives it)
+        cap = {"LOOM_MEMORY_CAP_GIB": "64"}   # the default cap is 60 % of the machine's RAM; the subject is the block
+        pkg, r = self.build({}, chat={"tool_decl_open": "<|tool>", "tool_decl_close": "<tool|>",
+                                      "tools_prefix": "", "tools_suffix": ""}, **cap)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        c = json.loads((pkg / "llm_config.json").read_text())["chat"]
+        self.assertEqual((c["tools_prefix"], c["tools_suffix"]), ("<|tool>", "<tool|>"))
+        # a wrapper that is already spelled out is left alone
+        pkg, r = self.build({}, chat={"tool_decl_open": "<|tool>", "tool_decl_close": "<tool|>",
+                                      "tools_prefix": "<|tool>", "tools_suffix": "[end]"}, **cap)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        c = json.loads((pkg / "llm_config.json").read_text())["chat"]
+        self.assertEqual((c["tools_prefix"], c["tools_suffix"]), ("<|tool>", "[end]"))
 
     def test_budget_above_the_cap_needs_the_explicit_flag(self):
         cap = {"LOOM_MEMORY_CAP_GIB": "8"}
