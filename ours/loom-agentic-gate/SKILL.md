@@ -219,5 +219,41 @@ Prove the lowered physical envelope rather than assuming it:
 slice of already-proven work (`guide/checks-and-benchmarks`) — plan with
 `loom-benchmark ... --dry-run --output=plan.json` before compiling.
 
-`shortcut:` this skill states the admission test only; the docs' per-target specifics (XDNA queues, gather descriptors,
-model-document v2) stay in `FACTS-loom-docs.md` — go there when a target, not the gate, is the question.
+
+## 9. Reference-oracle capture (RADV / native schedule)
+
+Our loop profiles our own program and reads our own ISA; it never captures what the **reference** actually dispatched
+(`workflows/oracles/radv`, `workflows/oracles/native-schedule`). That makes "our kernel is faster" a claim about a
+different schedule. Before a kernel campaign, freeze the reference dispatch:
+
+- **Pick the pipeline the deployment uses** (Vulkan/RADV vs the native AMDGPU lowering) and record the executable
+  identity, the dispatch grid/workgroup, the selected pipeline's native code and the boundary around the op being
+  replaced. The two lowerings can differ in wave size, bounds handling and instruction mix; an oracle from the wrong
+  one is not an oracle.
+- **Raise the largest stable Low boundary first**, not the best-looking line. A boundary that moves under a legal
+  input — a tail, a different alignment, the next shape — is not stable and cannot anchor a score.
+- **Minimise first divergence.** Compare in the reference's own units (dispatch, native instruction, register) and stop
+  at the first place our output or schedule differs; later differences are consequences, not separate findings.
+
+A reference capture is evidence of *what the reference did*, not a performance number; pair it with §5's classes.
+
+## 10. Regime bounding probes (before the hill climb)
+
+A score is only meaningful inside the regime it was measured in (§3). Before a hill climb, run three **bounding
+probes** and keep an artifact for each proving the probe preserved the mechanism it claims to isolate
+(`workflows/benchmark`, `workflows/oracles/ggml-llama-cpp`):
+
+- **Load-only** — the dispatch and its addressing without the arithmetic; bounds the memory path and shows whether the
+  kernel is load- or compute-bound.
+- **Cache-resident** — the working set held in the intended cache/ring; the same kernel with a rotating working set
+  must move, or the "cache" claim is unproven.
+- **Dispatch-only** — submit and retire the work without consuming the result; bounds launch/synchronisation overhead
+  and gives the floor a full-model score cannot go below.
+
+Each probe is a **ceiling check, not a candidate**: if the full model cannot approach the probe's bound, the next
+optimisation is not in the kernel. Record the probe's `exp` (§7) like any other experiment; a probe that changes the
+mechanism is a new experiment, not a lower number.
+
+`shortcut:` this closes the docs' front half (witness, cut, data-reuse, admission, evidence, schedule search,
+experiment identity, qualification ladder, reference oracle, regime probes). The per-target specifics stay in
+`FACTS-loom-docs.md`; go there when a target, not the gate, is the question.
