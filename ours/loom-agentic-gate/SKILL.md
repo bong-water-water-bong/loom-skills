@@ -6,7 +6,10 @@ description: The documented front half of Loom kernel work — production witnes
 # loom-agentic-gate — what must be true before the loop runs
 
 User-owned skill. `install_skills.py` regenerates the kit's `loom-*` skills from `~/tools/loom-skills`; this file lives
-outside that tree so a reinstall cannot overwrite it. Provenance: read from the published docs
+outside that tree so a reinstall cannot overwrite it. **Load it by hand**: make it visible to the agent's skill root,
+e.g. `ln -s "$PWD/ours/loom-agentic-gate" ~/.claude/skills/loom-agentic-gate` (or `~/.agents/skills/...`, or copy the
+directory); the managed installer never copies `ours/`. Keep the link pointing at this tree so edits take effect.
+Provenance: read from the published docs
 (`https://rocm.github.io/hrx-system/loom/`, mirrored 2026-12-09, 1,203 pages, `MANIFEST.sha256` verified — see
 `~/amd-oss/hrx-study/FACTS-loom-docs.md`), not from upstream source and not pushed anywhere.
 
@@ -99,12 +102,13 @@ the induction variable and outer values but **not on the previous accumulator**.
 Lane, in order — each step is a file you keep:
 
 1. **Motif + entry + checks, linked once**: `loom-link motif entry checks --mode=merge --to=bc --output=X.loombc`;
-   `sha256sum loom-compile X.loombc > inputs.sha256`. Template args become the search dimensions; defaults give a
-   serial control (lookahead 0 ⇒ depth 1) so every grid contains its own null.
+   `sha256sum "$(command -v loom-compile)" X.loombc > inputs.sha256`. Template args become the search dimensions;
+   defaults give a serial control (lookahead 0 ⇒ depth 1) so every grid contains its own null.
 2. **Bounded sweep** — compile each candidate with `--compile-report=details`, then
    `loom-compile-report show … --format=json` and `loom-compile-report suggest …`. Sixteen combinations
-   (depth 1|4 × factor 1|4 per instance) is the documented size; keep the grid to **one instance varying at a time**,
-   because changing depth and factor together cannot isolate either effect.
+   (depth 1|4 × factor 1|4 per instance) is the documented size. Generate the full bounded grid, then run the
+   **controlled comparisons one instance and one policy at a time** — changing depth and factor together cannot isolate
+   either effect.
 3. **Read the costs before measuring**: `loop_pipelines.rows[]` (depth, `queue_records`, `values_per_record`,
    `read_count`), `target_resources.{scalar,vector}.final.register_count`, `occupancy_percent`,
    `allocation_spill_count`, `private_memory_bytes`, `code_byte_count`. Queue size measures SSA state, not speed —
@@ -144,7 +148,8 @@ Where the id goes, and what makes a row **traceable** (all five, or the row is w
 Rules that make it work:
 
 - **One id per experiment, not per file.** A perf row, the decision it produced and the KB fact that outlives them all
-  share the id; that is what lets `grep exp=abc123def456` reconstruct a whole experiment from four stores.
+  share the id; that is what lets `grep -R abc123def456 perf_log.jsonl bench/decisions.jsonl` reconstruct a whole
+  experiment from four stores (search the id value, not `exp=`; JSON stores `"exp": "…"`, KB facts `exp: …`).
 - **A reverted run keeps its id** and gets `"kept": false` — losses are evidence, and an id that vanishes with the
   rollback takes the lesson with it.
 - **A regime change is a new id**, even at the same commit: §3 says residency can flip a lever between 68x and 1.0x, so
@@ -154,13 +159,16 @@ Rules that make it work:
 - **Wrong id beats missing id** — if you cannot reconstruct the witness, write `exp=unknown` and say why. A guessed id is
   worse than an admitted gap, because it joins two experiments that were never the same one.
 
-Cheap enforcement, no tooling: before posting any number, `grep` its `exp` in `perf_log.jsonl` and `decisions.jsonl` and
-confirm both rows exist. One command, and it catches the common failure (a decision recorded without its measurement, or
-a measurement promoted to a KB fact before it had one).
+Cheap enforcement, no tooling: before posting any number, `grep -R <id> perf_log.jsonl bench/decisions.jsonl` (the id
+value in each store's own spelling) and confirm both rows exist. One command, and it catches the common failure (a
+decision recorded without its measurement, or a measurement promoted to a KB fact before it had one).
 
-`shortcut:` this is a convention over existing JSONL writers, not a schema change — `perf.py` and `campaign.py` accept the
-extra key today (`json.dumps` of a dict), so no code is needed until a reader must validate the id. Upgrade when a store
-is queried across machines and a missing `exp` has to fail loudly.
+`shortcut:` this is a convention over existing JSONL writers, not a schema change, but **neither writer adds the field
+for you**: `perf.py` and `campaign.log_metrics()` write fixed keys and take no `exp` argument. Post-process the rows
+after the run, e.g. `jq -c --arg e "$EXP" '. + {exp:$e}' perf_log.jsonl > tmp && mv tmp perf_log.jsonl` (repeat for
+the campaign technique log and `bench/decisions.jsonl`), or carry the id in the campaign's note/change until a writer
+accepts it. The grep above is the enforcement; without the post-processing step the rows will not carry the id. Upgrade
+to a writer-level field when a store is queried across machines and a missing `exp` must fail loudly.
 
 ## 8. Qualification ladder (ports)
 
@@ -171,18 +179,21 @@ deployment contract.
 
 **Where our port tests actually sit** (measured, not assumed): `loom-port-llm/starter/make_kernel_tests.py` feeds the
 kernel the **raw quantized bytes** — `save(tag + "_w", raw(name))` writes `np.asarray(T[name].data).view(np.int8)`
-straight from the GGUF — and compares against `dequantize()` output with `atol(1.0e-4) rtol(1.0e-3)`. That is **rung 1
-plus the weights of rung 3**: the format is real, the block layout is the deployment's, but the shapes are synthetic
+straight from the GGUF — and the raw matvec case compares against `dequantize()` output with
+`atol(2.0e-3) rtol(2.0e-3)` (`make_kernel_tests.py` lines around 234-251); other generated cases use their own
+tolerances. That is **rung 1 plus the weights of rung 3**: the format is real, the block layout is the deployment's,
+but the shapes are synthetic
 (`rng.standard_normal((tg, K))` inputs, one tensor per `(format, K)` pair) rather than the model's own rows, tails and
 strides. Two gaps follow from that, and they are the ones to close:
 
 1. **Tails and strides.** A differential drawn from the pinned GGUF's own rows at its real `ne[]`/`nb[]` catches the
    row-tail and stride mistakes a `(tg, K)` reshape of the same tensor cannot. Take the slice by byte range from the
    tensor's `nb`, not by re-deriving a shape.
-2. **The access sanitizer.** `run_kernel_tests.sh:21` mentions `--sanitizer=access` only as a commented
-   `KTEST_LOOM_ARGS` example. Turn it on for the differential rung: an out-of-bounds read that happens to land in the
-   same tensor passes a numeric comparison and fails the sanitizer, and that failure is the one worth having before a
-   model run.
+2. **The access sanitizer.** `run_kernel_tests.sh` passes only `--device` and has no sanitizer switch (its line 21 is a
+   stderr filter, not a `KTEST_LOOM_ARGS` example). Run the differential case directly with the command below
+   (`loom-test FILE.loom --case=@raw_gguf_differential --device=amdgpu --sanitizer=access`), or add the option to the
+   runner: an out-of-bounds read that happens to land in the same tensor passes a numeric comparison and fails the
+   sanitizer, and that failure is the one worth having before a model run.
 
 Read the ladder from the bottom each time a new kernel or format appears, and do not skip rung 3 because rung 1 is green:
 `numpy → dequantize → @@` proves the arithmetic, `GGUF row → kernel → same row` proves the *deployment contract*.
