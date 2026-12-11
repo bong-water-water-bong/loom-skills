@@ -1,5 +1,5 @@
-"""--parameter_mode=preload on a card's serve line (device.json card.preload_max_weight_bytes): a GPU without the field is unchanged, the R9700
-preloads every package, Strix Halo preloads packages up to 40 GB of weights and says how to start on a stock host above that."""
+"""SDK 0.3 removed --parameter_mode=preload: a new card's Quick start never emits it (the default file-backed loader is the
+0.3 path), while a 0.2 card's recorded serve_args still render as recorded."""
 import json
 import os
 import shutil
@@ -16,27 +16,22 @@ import card_lib  # noqa: E402
 
 FLINT = os.path.join(CARD, "test", "flint")
 PRE = "--parameter_mode=preload"
-STOCK = "systemd-run --user --pty --same-dir -p SystemCallFilter=~io_uring_setup -p SystemCallErrorNumber=ENOSYS loom-serve ..."
 
 
-class PreloadRule(unittest.TestCase):
-    def test_rule_per_gpu(self):
-        self.assertEqual(card_lib.card_serve_args("radeon-r9700", 200_000_000_000), ["--pool_backing=fixed", PRE])
-        self.assertEqual(card_lib.card_serve_args("radeon-r9700", None), ["--pool_backing=fixed", PRE])
-        self.assertEqual(card_lib.card_serve_args("strix-halo", 40_000_000_000), ["--pool_backing=fixed", PRE])
-        self.assertEqual(card_lib.card_serve_args("strix-halo", 40_000_000_001), ["--pool_backing=fixed"])
-        self.assertEqual(card_lib.card_serve_args("strix-halo", None), ["--pool_backing=fixed"])   # unknown weights: unchanged
-        self.assertEqual(card_lib.preload_mode("strix-halo", 70_000_000_000), "default")
-        self.assertEqual(card_lib.preload_mode("gfx1201-16gb", 1), "preload")   # the 16 GB class: no weight limit, like the R9700
-        self.assertEqual(card_lib.card_serve_args("gfx1201-16gb", 14_000_000_000),
-                         ["--memory_bytes=15000000000", "--state_slab_bytes=4mib", "--weight_slab_bytes=64mib", PRE])
-        for g in ("gfx1150", "radeon-rx7900xtx"):   # no field: unchanged
-            self.assertIsNone(card_lib.preload_mode(g, 1), g)
-            self.assertEqual(card_lib.card_serve_args(g, 1), card_lib.gpu_serve_args(g))
+class NoAutoPreload(unittest.TestCase):
+    def test_card_serve_args_is_the_registry_flags(self):
+        for g in card_lib.GPUS:
+            for weights in (None, 1, 40_000_000_000, 200_000_000_000):
+                self.assertEqual(card_lib.card_serve_args(g, weights), card_lib.gpu_serve_args(g), (g, weights))
+                self.assertNotIn(PRE, card_lib.card_serve_args(g, weights))
 
     def test_data_file_serve_args_win(self):
         info = {"devices": {"gfx1150": {"serve_args": ["--memory_bytes=1"]}}}
         self.assertEqual(card_lib.info_serve_args(info, "gfx1150", 1), ["--memory_bytes=1"])
+
+    def test_recorded_02_quick_start_keeps_its_preload(self):
+        info = {"devices": {"strix-halo": {"serve_args": ["--pool_backing=fixed", PRE]}}}
+        self.assertEqual(card_lib.info_serve_args(info, "strix-halo", 1), ["--pool_backing=fixed", PRE])
 
     def test_weight_bytes_sums_every_parameter_file_once(self):
         pf = card_lib.load_package(os.path.join(FLINT, "pkg"))
@@ -58,17 +53,11 @@ class Render(unittest.TestCase):
             subprocess.run([sys.executable, "-I", os.path.join(CARD, "render_card.py"), w], check=True, capture_output=True)
             return open(os.path.join(w, "README.md"), encoding="utf-8").read()
 
-    def test_fitting_strix_card_preloads(self):
-        md = self.render(30_000_000_000)
-        self.assertIn("--pool_backing=fixed " + PRE, md)
-        self.assertIn("performance rows were measured without it unless their job served with it", md)
-        self.assertNotIn(STOCK, md)
-
-    def test_big_strix_card_keeps_default_and_says_how_to_start(self):
-        md = self.render(70_000_000_000)
-        self.assertNotIn(PRE + "\n", md)
-        self.assertIn(STOCK, md)
-        self.assertEqual(md.count("performance rows were measured without it"), 0)
+    def test_new_card_does_not_preload(self):
+        for weights in (30_000_000_000, 70_000_000_000):
+            md = self.render(weights)
+            self.assertNotIn(PRE, md)
+            self.assertNotIn("stock host", md)
 
 
 if __name__ == "__main__":

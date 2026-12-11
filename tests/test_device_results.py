@@ -46,7 +46,7 @@ class Schema(unittest.TestCase):
         self.assertEqual(g["radeon-r9700"]["preset_suffix"], "-r9700")
         self.assertEqual(g["gfx1201-16gb"]["title"], "Radeon gfx1201, 16 GB (RX 9070 XT, RX 9070)")
         self.assertEqual(g["gfx1201-16gb"]["serve_args"], ["--memory_bytes=15000000000", "--state_slab_bytes=4mib", "--weight_slab_bytes=64mib"])
-        self.assertEqual(g["gfx1201-16gb"]["preload_max_weight_bytes"], None)   # --parameter_mode=preload on every package
+        self.assertEqual(g["gfx1201-16gb"]["preload_max_weight_bytes"], None)   # 0.2 re-render only
         self.assertEqual(card_lib.gpu_from_device({"gpu": "AMD Radeon RX 9070 XT (gfx1201)"}), "gfx1201-16gb")   # not the R9700 that also says gfx1201
         self.assertEqual(card_lib.gpu_from_device({"gpu": "AMD Radeon AI PRO R9700 (gfx1201)"}), "radeon-r9700")
 

@@ -315,8 +315,7 @@
    },
    "quick_start": {
     "args": [
-     "--pool_backing=fixed",
-     "--parameter_mode=preload"
+     "--pool_backing=fixed"
     ],
     "device": "amdgpu://?completion_spin_ns=4294967295",
     "preset": "chat"

@@ -21,9 +21,9 @@ chip, same programs); per model only the context differs: `fleet/devices/gfx1201
 - `--state_slab_bytes=4mib` and `--weight_slab_bytes=64mib`: elastic state is committed per KV plane in 64 MiB slabs by default (82 planes =
   5.5 GB before the first request) and weights/workspace in 1 GiB slabs; the small slabs give +20-38 % context on 0.2.0 with perf rows within
   +-3 % (5 models, ABBA).
-- `--parameter_mode=preload`: on a stock Ubuntu host (8 MiB RLIMIT_MEMLOCK, Linux 7.0) the default file mode and direct mode fail at the first
-  request (io_uring "buffer pin preparation failed (12)": the amd file-staging path pins 8 x 2 MiB lanes). Alternative: `systemd-run --user
-  -p SystemCallFilter=~io_uring_setup -p SystemCallErrorNumber=ENOSYS loom-serve ...`.
+- `--parameter_mode=preload` (0.2 only; 0.3 rejects it): on a stock Ubuntu host (8 MiB RLIMIT_MEMLOCK, Linux 7.0) the 0.2 default file mode and
+  direct mode failed at the first request (io_uring "buffer pin preparation failed (12)": the amd file-staging path pins 8 x 2 MiB lanes).
+  Alternative: `systemd-run --user -p SystemCallFilter=~io_uring_setup -p SystemCallErrorNumber=ENOSYS loom-serve ...`.
 - hrx-loom 0.2 registers a model only when the budget holds one full `context_capacity` ("shared pool byte limit cannot address one model
   context"): a model whose native context does not fit needs the 9070 XT preset (`context_capacity` = its max_context). Registration is a loose
   bound: the max context is the largest at which a full-length request completes and the next answer is correct.

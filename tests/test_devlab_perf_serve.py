@@ -62,13 +62,13 @@ class ServeAlone(unittest.TestCase):
         self.assertIn(" none ", got)                          # MEMORY_BYTES=none: serve.sh passes no --memory_bytes
         self.assertTrue(got.endswith("-- --pool_backing=fixed"), got)   # weights unknown: no preload
 
-    def test_r9700_serves_fixed_and_preloaded(self):
+    def test_r9700_serves_fixed_without_preload(self):
         got = serve_line({"name": "v"}, rdev="radeon-r9700", rsuf="-r9700", mem="34000000000")
         self.assertIn(" none ", got)
-        self.assertTrue(got.endswith("-- --pool_backing=fixed --parameter_mode=preload"), got)   # no weight limit on the R9700
+        self.assertTrue(got.endswith("-- --pool_backing=fixed"), got)   # SDK 0.3 removed --parameter_mode=preload
 
-    def test_strix_preloads_up_to_40_gb_of_weights(self):
-        self.assertTrue(serve_line({"name": "v"}, weights=40_000_000_000).endswith("-- --pool_backing=fixed --parameter_mode=preload"))
+    def test_strix_serves_fixed_without_preload(self):
+        self.assertTrue(serve_line({"name": "v"}, weights=40_000_000_000).endswith("-- --pool_backing=fixed"))
         self.assertTrue(serve_line({"name": "v"}, weights=40_000_000_001).endswith("-- --pool_backing=fixed"))
 
     def test_elastic_variant_is_not_preloaded(self):

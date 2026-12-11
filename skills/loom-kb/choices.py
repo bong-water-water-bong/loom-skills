@@ -799,6 +799,7 @@ NOT("catalog build switch: hand-written catalog packages are exempt from resolut
 NOT("provenance of a snapshot build (the stamp records it), not a model choice", "LOOM_SKILLS_COMMIT")
 NOT("profiling ablation or debug switch, never part of a published build", "FLASH2_ABL", "DBG_NO_FLASH", "DBG_NO_GEMM")
 NOT("deepseek2 kernel benchmarks that omit computation or write debug data", "MLA_DEC_ABL", "MLA_XE_DBG", "MLA_XF_ABL", "MOE_CW_NODQ", "MOE_ROUTE_NOTOPK")
+NOT("staged serving-ABI switch: default ABI 1; ABI 2 is experimental and under a perf investigation (engine#4182)", "LOOM_ABI2")
 
 
 def registered_env():

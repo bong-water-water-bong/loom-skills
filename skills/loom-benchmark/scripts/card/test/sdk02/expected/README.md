@@ -17,13 +17,12 @@ A [Loom](https://github.com/ROCm/hrx-system) package (`.loom` programs and a `mo
 ```bash
 pipx install 'hrx-loom[hf] @ https://github.com/ROCm/hrx-system/releases/download/v0.2.0rc1/hrx_loom-0.2.0rc1-py3-none-manylinux_2_39_x86_64.whl#sha256=869ba98dea2fef8355aa190f962241cf62b067b7f5788b5d59b55cebd30658cd'
 loom-fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom:chat --materialize=copy --output=Qwen3-0.6B
-loom-serve --model=Qwen3-0.6B '--device=amdgpu://?completion_spin_ns=4294967295' --pool_backing=fixed --parameter_mode=preload
+loom-serve --model=Qwen3-0.6B '--device=amdgpu://?completion_spin_ns=4294967295' --pool_backing=fixed
 ```
 
 - `--materialize=copy` puts copies of the fetched package files in the output directory.
 - `completion_spin_ns=4294967295` enables active waiting for GPU completions (uses CPU while GPU work is in flight); the card's performance measurements use this setting.
 - `--pool_backing=fixed` commits the preset's memory pool up front instead of growing elastic backing.
-- `--parameter_mode=preload` only changes how the weights are loaded on the host, so the performance rows were measured without it unless their job served with it.
 
 ## Send a request
 

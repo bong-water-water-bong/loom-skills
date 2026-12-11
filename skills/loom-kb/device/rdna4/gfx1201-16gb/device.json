@@ -30,7 +30,7 @@
     "title": "Radeon gfx1201, 16 GB (RX 9070 XT, RX 9070)",
     "serve_args_note": "elastic backing; 4 MiB state slabs and 64 MiB weight slabs keep the 15 GB budget from being stranded in 64 MiB / 1 GiB commits",
     "preload_max_weight_bytes": null,
-    "preload_note": "preload: --parameter_mode=preload (stock-host fix for ROCm/hrx-system#3332) on every package that fits the GPU (a stock Ubuntu host's 8 MiB memlock makes the default file mode fail at the first request): null = no weight limit, the host copy lives in system RAM, not in the 16 GB"
+    "preload_note": "hrx-loom 0.2 only (0.3 rejects --parameter_mode=preload): a loom-card/2 re-render keeps the stock-host fix for ROCm/hrx-system#3332 on every package that fits the GPU (a stock Ubuntu host's 8 MiB memlock made the 0.2 default file mode fail at the first request); null = no weight limit, the host copy lives in system RAM, not in the 16 GB"
   },
   "roofline": {
     "default": "gfx1201-16gb",

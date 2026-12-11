@@ -90,6 +90,20 @@ if a.draft == "dflash" and not a.drafter:
 _tuned = cfg.get("drafter") or {}
 _depth = a.draft_depth or (_tuned.get("depth") if _tuned.get("kind") == a.draft else None) or 3   # draft/tune.py's choice
 DRAFT = {"kind": a.draft, "depth": max(1, min(7, _depth))} if a.draft != "none" else None
+
+# ABI 2 is staged behind LOOM_ABI2=1 (default: ABI 1). ABI 1 runs unchanged on
+# 0.3.0 and is ~18x faster in decode (engine#4087: starter ABI 2 vs ABI 1 A/B);
+# reference-example kits and the draft emitter patch the ABI 1 templates anyway.
+def _kit_example():
+    try:
+        with open(os.path.join(HERE, "KIT_SOURCE"), encoding="utf-8") as f:
+            return json.load(f).get("example")
+    except OSError:
+        return None
+
+
+ABI2 = os.environ.get("LOOM_ABI2") == "1" and not DRAFT and not _kit_example()
+template_dir = os.path.join(HERE, "templates", "abi2") if ABI2 else os.path.join(HERE, "templates")
 # The model's generator choices (skills/loom-kb: registry defaults, scope.json rules, llm_config "choices"): resolved once, exported
 # as the environment gen_llm.py and its subprocesses read. A registered variable the caller set wins and marks the build dirty.
 import kb_choices  # noqa: E402
@@ -771,7 +785,8 @@ subs = {
     "@@RECURRENT_BYTES@@": str(recurrent_bytes or 4),
     "@@LOGIT_REGION@@": "32768", "@@LOGIT_ROW_BYTES@@": str(((cfg["vocab"] + 127) // 128) * 512),   # gen_llm.LOGITS_OFFSET / CHUNKS * 512
     "@@MAX_CONTEXT@@": str(a.context), "@@TERMINAL@@": chat["terminal"], "@@HEX_TERMINAL@@": hx(chat["terminal"]),
-    "@@HEX_UNSUPPORTED@@": hx(f"llm requires pooled epochs without MTP, at most 128 shapes and a context of at most {a.context}"),
+    "@@HEX_UNSUPPORTED@@": hx((f"llm requires pooled epochs without MTP and a context of at most {a.context}" if ABI2
+                               else f"llm requires pooled epochs without MTP, at most 128 shapes and a context of at most {a.context}")),
     "@@HEX_NAME@@": hx(model_id),
     "@@HEX_SYSTEM_PREFIX@@": hx(chat["system_prefix"]), "@@HEX_USER_PREFIX@@": hx(chat["user_prefix"]),
     "@@HEX_ASSISTANT_PREFIX@@": hx(chat["assistant_prefix"]), "@@HEX_SUFFIX@@": hx(chat["suffix"]),
@@ -802,7 +817,10 @@ subs = {
     "@@CHAT_COMMENT@@": json.dumps({k: v for k, v in chat.items() if not k.startswith("tools_")})[:400].replace("\n", " "),
 }
 for name in ("prepare", "control", "storage", "service"):
-    text = open(os.path.join(HERE, "templates", name + ".loom"), encoding="utf-8").read()
+    path = os.path.join(template_dir, name + ".loom")
+    if not os.path.exists(path):
+        path = os.path.join(HERE, "templates", name + ".loom")
+    text = open(path, encoding="utf-8").read()
     if name == "control" and instructions:
         text = patch_reasoning_instructions(text)
     if name == "control" and chat.get("system_lead"):
@@ -971,7 +989,7 @@ card = {
         "inputs": [{"path": "program/prepare.loom", "data": ["weights.loom"] + VISION_POLICY + POLICIES + ["llm_config.json"]},
                    "program/control.loom", "program/storage.loom", "program/service.loom"],
         "libraries": ["program/llm.loom"]}},
-    "services": {"chat": {"kind": "text", "version": 1}},
+    "services": {"chat": {"kind": "text", "version": 2 if ABI2 else 1}},
     "variants": {"gguf": {"services": {"chat": {
         "programs": ["source"], "config": {"llm.card": True, **({"llm.logits": False} if os.environ.get("LLM_LOGITS", "1") != "0" else {})},   # llm.logits: key present = the package supports the logits readback (feature.logits_export)
         "parameters": {"model": {"files": [{"path": f"parameter/{os.path.basename(p)}", "format": "safetensors" if SAFETENSORS else "gguf"} for p in GGUF_PARTS]}},   # the variant key stays "gguf" (card tooling addresses it)

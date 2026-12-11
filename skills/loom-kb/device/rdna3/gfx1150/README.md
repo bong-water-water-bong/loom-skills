@@ -9,9 +9,9 @@ RDNA 3.5 APU, 16 CUs, shared LPDDR5X (120 GB/s peak). Family `rdna3` (gfx11-gene
 - `kb.py route --device gfx1150` (aliases `strix-point`, `890m`). Measured on one laptop: HP OmniBook Ultra 14 (Ryzen AI 9 HX 375,
   32 GB LPDDR5X-7500), Ubuntu, Linux 7.0, 2026-11-16; the published programs compile and run unchanged (no new kernels).
 
-## Stock Ubuntu host: `--parameter_mode=preload` (model-independent, no root)
+## Stock Ubuntu host on hrx-loom 0.2: `--parameter_mode=preload` (model-independent, no root)
 
-Serve with `--parameter_mode=preload` on a host whose `ulimit -l` is the Ubuntu default (8 MiB). Without it, hrx-loom 0.2.0 registers
+This section is the 0.2 record; on 0.3 omit the flag (0.3 rejects it and its default file-backed loader is the serving path). On 0.2, serve with `--parameter_mode=preload` on a host whose `ulimit -l` is the Ubuntu default (8 MiB). Without it, hrx-loom 0.2.0 registers
 (`ready`), the first request returns an empty reply, the log shows
 `driver_failure: status=RESOURCE_EXHAUSTED(8) ... io_uring/proactor_registration.c:358: RESOURCE_EXHAUSTED; buffer pin preparation failed (12)`
 and the model stays `failed` (code 8) until restart. Measured with preload (Qwen3.5-4B, same machine): decode, prefill and 4 streams within

@@ -24,7 +24,7 @@ import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from card_lib import (DEFAULT_GPU, FEATURES, GATE_NAMES, GATES, GPUS, HF, LOOM_URL, METHOD, METRIC_KEYS, METRICS, SCHEMA_ID, SKILLS_URL,  # noqa: E402
+from card_lib import (DEFAULT_GPU, FEATURES, GATE_NAMES, GATES, GPUS, HF, LEGACY_SCHEMA_IDS, LOOM_URL, METHOD, METRIC_KEYS, METRICS, SCHEMA_ID, SKILLS_URL,  # noqa: E402
                       TIMED, PRELOAD_FLAG, preload_mode, card_gpus, card_metrics, derived_tags, beyond_context, gate_applies, generator_commit, gpu_context, gpu_memory, recorded_quick_start, serves,
                       gpu_view, has_results, has_runner, load_info, load_json, load_package, metric_applies, native_context, over_context,
                       package_facts, programs_sha256, require_valid, stale_metrics, with_gate_features, historical_xsj_gate, xsj_enabled)
@@ -424,8 +424,11 @@ def feature_detail(key, f):
 
 
 def load(d, programs):
+    legacy = load_json(os.path.join(d, "info.json")).get("schema") in LEGACY_SCHEMA_IDS   # normalize() renames it; keep the origin
     info = load_info(os.path.join(d, "info.json"))
     require_valid(info, programs=programs or "")
+    if legacy:
+        info["_legacy_schema"] = True   # render-only marker: a loom-card/2 card keeps its 0.2 Quick start (preload, stock-host note)
     facts = package_facts(load_package(d))
     feats = {k: dict(v) for k, v in facts["features"].items()}
     gates = all_gates(info, programs)
@@ -887,9 +890,11 @@ def render(d):
         return (f"{'On this GPU' if here else 'On the ' + GPUS[g]['name']}, the Quick start fetches the `{pr}` preset of `model.json`: the default preset with "
                 + ", ".join(f"`{k}` {v:,}" if isinstance(v, int) and not isinstance(v, bool) else f"`{k}` {v}" for k, v in sorted(diff.items()))
                 + f" for its {GPUS[g]['memory'] or 'memory'}. The programs, weights and tokenizer are the same.")
-    def stock_line(g):   # a GPU whose host copy of the weights does not fit beside its memory keeps the default parameter mode (device.json card.preload_max_weight_bytes)
+    def stock_line(g):   # a loom-card/2 re-render only: 0.2's stock-host workaround (preload, else systemd-run/ulimit)
+        if not info.get("_legacy_schema"):
+            return None
         if (preload_mode(g, facts.get("weight_bytes")) is None or "serve_args" in (info["devices"].get(g) or {})
-                or PRELOAD_FLAG in recorded_quick_start(info, facts, g)["args"]):   # the recorded Quick start preloads: no memlock limit to work around
+                or PRELOAD_FLAG in recorded_quick_start(info, facts, g)["args"]):
             return None
         return ("On a stock host (8 MiB memlock) start loom-serve as `systemd-run --user --pty --same-dir -p SystemCallFilter=~io_uring_setup "
                 "-p SystemCallErrorNumber=ENOSYS loom-serve ...` (no root; IREE falls back to its POSIX proactor), or raise `ulimit -l`.")

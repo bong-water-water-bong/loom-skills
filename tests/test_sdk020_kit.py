@@ -131,7 +131,7 @@ class PinTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "skills" / "loom-setup" / "scripts"))
         import sdk_pin
         pin = kit_source.SDK_PIN
-        self.assertEqual(pin["hrx_loom"], "0.2.0")
+        self.assertEqual(pin["hrx_loom"], "0.3.0")
         self.assertEqual(pin["source"], "pypi")   # the stable release is on PyPI; sdk_pin.py still reads source "release" (pre-releases)
         self.assertRegex(pin["wheel_sha256"], r"^[0-9a-f]{64}$")
         self.assertRegex(pin["hrx_system_sha"], r"^[0-9a-f]{40}$")
@@ -149,3 +149,37 @@ class GeneratedCommentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class StarterAbi2Tests(unittest.TestCase):
+    """The plain starter's non-draft path emits serving contract 2 (engine#4087, SDK 0.3)."""
+
+    ABI2 = ROOT / "skills" / "loom-port-llm" / "starter" / "templates" / "abi2"
+
+    def test_service_exports_only_v2_roles(self):
+        text = (self.ABI2 / "service.loom").read_text()
+        roles = set(re.findall(r"func\.def public @((?:text|sequence)_[a-z_0-9]+)_v2\(", text))
+        self.assertEqual(len(roles), 33)
+        for role in ("text_prepare", "text_epoch", "text_publish_epoch", "text_step", "sequence_prepare_request"):
+            self.assertIn(role, roles)
+        self.assertNotIn("_v1(", text)
+        for role in ("text_prepare", "text_epoch", "sequence_prepare"):
+            self.assertNotIn(f"func.def public @{role}(", text)
+
+    def test_prepare_takes_span_capacity(self):
+        text = (self.ABI2 / "prepare.loom").read_text()
+        self.assertIn("%span_capacity: i64", text)
+        self.assertNotIn("%shapes: buffer", text)
+        self.assertNotIn("%shape_count", text)
+
+    def test_epoch_has_abi2_counts_and_proposal_counts(self):
+        text = (self.ABI2 / "control.loom").read_text()
+        self.assertIn("%token_count: i32", text)
+        self.assertIn("%proposal_counts: buffer", text)
+        self.assertIn("ptr<@HalBuffer>", text)
+        self.assertNotIn("hal.buffer", text)
+
+    def test_build_selects_abi2_only_for_the_plain_non_draft_starter(self):
+        text = (ROOT / "skills" / "loom-port-llm" / "starter" / "build.py").read_text()
+        self.assertIn('ABI2 = os.environ.get("LOOM_ABI2") == "1" and not DRAFT and not _kit_example()', text)
+        self.assertIn('"version": 2 if ABI2 else 1', text)
+

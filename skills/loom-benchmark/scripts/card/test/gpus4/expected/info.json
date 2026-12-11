@@ -238,8 +238,7 @@
     "args": [
      "--memory_bytes=15000000000",
      "--state_slab_bytes=4mib",
-     "--weight_slab_bytes=64mib",
-     "--parameter_mode=preload"
+     "--weight_slab_bytes=64mib"
     ],
     "device": "amdgpu://?completion_spin_ns=4294967295",
     "preset": "chat-16gb"
@@ -247,8 +246,7 @@
    "serve_args": [
     "--memory_bytes=15000000000",
     "--state_slab_bytes=4mib",
-    "--weight_slab_bytes=64mib",
-    "--parameter_mode=preload"
+    "--weight_slab_bytes=64mib"
    ],
    "served_context": 18432,
    "shares_section_with": "radeon-r9700",
@@ -492,8 +490,7 @@
    },
    "quick_start": {
     "args": [
-     "--pool_backing=fixed",
-     "--parameter_mode=preload"
+     "--pool_backing=fixed"
     ],
     "device": "amdgpu://?completion_spin_ns=4294967295",
     "preset": "chat-r9700"
@@ -547,8 +544,7 @@
   "strix-halo": {
    "quick_start": {
     "args": [
-     "--pool_backing=fixed",
-     "--parameter_mode=preload"
+     "--pool_backing=fixed"
     ],
     "device": "amdgpu://?completion_spin_ns=4294967295",
     "preset": "chat"
