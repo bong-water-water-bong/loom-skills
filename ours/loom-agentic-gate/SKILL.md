@@ -142,7 +142,7 @@ Where the id goes, and what makes a row **traceable** (all five, or the row is w
 | `perf_log.jsonl` (perf.py) | `"exp"` (top level, one per line) | the §3 **regime**, the label, the nonce/seed |
 | `bench/targets.jsonl` | `"exp"` | `commit`, `metric`, `kept` |
 | `bench/decisions.jsonl` | `"exp"` | the `chosen`/`rejected` pair and the measurement each came from |
-| campaign technique log | `exp` column | run id, verdict, lesson |
+| campaign technique log (`notes/techniques.md`) | `exp` column | run id, verdict, lesson |
 | KB fact | `exp:` in the body, witness under it | node it was measured at |
 
 Rules that make it work:
@@ -159,16 +159,32 @@ Rules that make it work:
 - **Wrong id beats missing id** — if you cannot reconstruct the witness, write `exp=unknown` and say why. A guessed id is
   worse than an admitted gap, because it joins two experiments that were never the same one.
 
-Cheap enforcement, no tooling: before posting any number, `grep -R <id> perf_log.jsonl bench/decisions.jsonl` (the id
-value in each store's own spelling) and confirm both rows exist. One command, and it catches the common failure (a
-decision recorded without its measurement, or a measurement promoted to a KB fact before it had one).
+Cheap enforcement, no tooling: before posting any number, run
+
+```sh
+grep -R <id> perf_log.jsonl bench/decisions.jsonl bench/targets.jsonl notes/techniques.md
+```
+
+(the id value in each store's own spelling) and confirm every row exists. One command, and it catches the common failure
+(a decision recorded without its measurement, a target or technique row without the id, or a measurement promoted to a
+KB fact before it had one).
 
 `shortcut:` this is a convention over existing JSONL writers, not a schema change, but **neither writer adds the field
-for you**: `perf.py` and `campaign.log_metrics()` write fixed keys and take no `exp` argument. Post-process the rows
-after the run, e.g. `jq -c --arg e "$EXP" '. + {exp:$e}' perf_log.jsonl > tmp && mv tmp perf_log.jsonl` (repeat for
-the campaign technique log and `bench/decisions.jsonl`), or carry the id in the campaign's note/change until a writer
-accepts it. The grep above is the enforcement; without the post-processing step the rows will not carry the id. Upgrade
-to a writer-level field when a store is queried across machines and a missing `exp` must fail loudly.
+for you**: `perf.py` and `campaign.log_metrics()` write fixed keys and take no `exp` argument. Post-process only the
+rows the current experiment appended; never rewrite earlier rows. Record the line count before the run and filter on
+it, e.g. for `perf_log.jsonl`:
+
+```sh
+n=$(wc -l < perf_log.jsonl)   # before the run
+# ... run ...
+jq -c --argjson n "$n" --arg e "$EXP" 'if input_line_number > $n then . + {exp:$e} else . end' \
+  perf_log.jsonl > tmp && mv tmp perf_log.jsonl
+```
+
+Repeat for `bench/decisions.jsonl` and `bench/targets.jsonl`. The campaign technique log is Markdown
+(`notes/techniques.md`), not JSONL: add the `exp` value to the new row's column by hand (the `jq` command does not
+apply). The grep above is the enforcement; without the post-processing step the rows will not carry the id. Upgrade to
+a writer-level field when a store is queried across machines and a missing `exp` must fail loudly.
 
 ## 8. Qualification ladder (ports)
 
