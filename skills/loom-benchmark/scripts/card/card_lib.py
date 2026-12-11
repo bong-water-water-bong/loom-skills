@@ -581,9 +581,10 @@ def over_context(info, native):
     llm_config.json): a performance session's Loom server refused it (session "over_context", from perf.py's HTTP
     400) at a counted prompt longer than `native`, and no session measured it. A refusal at or below the native
     context (a package built smaller), an uncounted one, or an unknown native context exempts nothing, and a measured
-    value always counts."""
+    value always counts. A session that recorded no `metrics` at all (a refusal before any row, a card written
+    before the row existed) contributes nothing instead of raising: absent metrics means unmeasured."""
     sessions = (single(info or {})).get("performance", {}).get("sessions", [])
-    measured = {k for s in sessions for k, m in s["metrics"].items() if m.get("loom") is not None}
+    measured = {k for s in sessions for k, m in (s.get("metrics") or {}).items() if m.get("loom") is not None}
     return {k for s in sessions for k, n in (s.get("over_context") or {}).items()
             if native and n and n > native} - measured
 
@@ -609,7 +610,7 @@ def beyond_context(info, key, context, native):
     if not need or need <= context:
         return False
     sessions = (single(info or {})).get("performance", {}).get("sessions", [])
-    return not any(m.get("loom") is not None for s in sessions for k, m in s["metrics"].items() if k == key)
+    return not any(m.get("loom") is not None for s in sessions for k, m in (s.get("metrics") or {}).items() if k == key)
 
 
 def native_context(feats):
@@ -622,7 +623,7 @@ def card_metrics(info):
     value)."""
     out = {}
     for i, s in enumerate((single(info).get("performance") or {}).get("sessions", [])):
-        for k, m in s["metrics"].items():
+        for k, m in (s.get("metrics") or {}).items():   # a session with no metrics measured nothing (BACKLOG 12-11)
             out[k] = (m, i)
     return out
 
@@ -1282,7 +1283,7 @@ def validate(info, programs=None):
         for i, s in enumerate(p.get("sessions", [])):
             loc = f"{at}.performance.sessions[{i}]"
             errs += measurement(s, gpu, loc, programs)
-            for k, m in s["metrics"].items():
+            for k, m in (s.get("metrics") or {}).items():
                 ref = m.get("baseline_from")
                 if ref and (xsj_enabled(gpu) or sources.get(ref["source"], {}).get("kind") == "xsj"):
                     errs.append(f"{loc}.metrics.{k}.baseline_from: XSJ measurements cannot travel through baseline reuse")
