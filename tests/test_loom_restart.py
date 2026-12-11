@@ -40,6 +40,7 @@ def listener_function():
     return "\n".join(lines[start:end + 1])
 
 
+@unittest.skipIf(os.name == "nt", "the listener fallbacks are Linux shell (Windows uses its own loom_down branch)")
 class ListenerPid(unittest.TestCase):
     def run_lookup(self, ss_output, netstat_output, lsof_output, port=34567):
         with tempfile.TemporaryDirectory() as d:
