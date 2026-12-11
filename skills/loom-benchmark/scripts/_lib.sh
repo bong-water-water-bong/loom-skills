@@ -39,6 +39,15 @@ listener_pid() {   # <port>
   echo "$pid"
 }
 
+# Is this pid a loom-serve? The native binary says so in comm; a Python wrapper puts the script in argv[1], so
+# check the first two entry-point tokens for a basename `loom-serve` -- not any argument containing the string
+# (`python -m http.server --directory /tmp/loom-serve-reports` must not be killed).
+is_loom_entry() {   # <pid>
+  local root=${PROC_ROOT:-/proc} pid=$1
+  [ "$(cat "$root/$pid/comm" 2>/dev/null)" = loom-serve ] && return 0
+  tr '\0' '\n' < "$root/$pid/cmdline" 2>/dev/null | head -2 | grep -Eq '(^|/)loom-serve$'
+}
+
 # The preset the server on $url serves: LOOM_PRESET, else the --preset of the loom-serve listening on its port (Linux), else the
 # package's first preset. $ctx is THAT preset's context: the long golden prompts, the reference's slot and the context admission
 # probe must fit the served context (a device preset such as <first>-r9700 serves less than the first preset's).
@@ -68,8 +77,7 @@ loom_down() {
     return 0
   fi
   local pid; pid=$(listener_pid "$loom_port")
-  # comm is the native binary; a wrapper install may show python, so accept a loom-serve argv too.
-  { [ -n "$pid" ] && { [ "$(cat /proc/$pid/comm 2>/dev/null)" = loom-serve ] || tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'loom-serve'; }; } || return 0
+  { [ -n "$pid" ] && is_loom_entry "$pid"; } || return 0
   loom_cwd=$(readlink /proc/$pid/cwd); mapfile -d '' -t loom_argv < /proc/$pid/cmdline
   # the serve.sh name whose pid file holds this pid, so loom_up restarts under the same name (a stale
   # NAME.port from an earlier session on the same port would otherwise get it, and stop.sh NAME would miss it)

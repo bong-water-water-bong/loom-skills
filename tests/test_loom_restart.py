@@ -32,10 +32,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "skills" / "loom-benchmark" / "scripts" / "_lib.sh"
 
 
-def listener_function():
-    """The listener_pid() body, from the source of truth in _lib.sh."""
+def function_source(name):
+    """A shell function's body, from the source of truth in _lib.sh."""
     lines = LIB.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith("listener_pid() {"))
+    start = next(i for i, line in enumerate(lines) if line.startswith(name + "() {"))
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
     return "\n".join(lines[start:end + 1])
 
@@ -50,8 +50,8 @@ class ListenerPid(unittest.TestCase):
                 p = bindir / name
                 p.write_text("#!/bin/sh\n" + out + "\n", encoding="utf-8")
                 p.chmod(0o755)
-            script = listener_function() + f"\nlistener_pid {port}\n"
-            env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+            script = function_source("listener_pid") + f"\nlistener_pid {port}\n"
+            env = dict(os.environ, PATH=os.pathsep.join((str(bindir), os.environ["PATH"])))
             return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=30).stdout.strip()
 
     def test_failing_ss_falls_through_to_netstat(self):
@@ -71,6 +71,30 @@ class ListenerPid(unittest.TestCase):
         # lsof without -t prints a table; a pid must still be numeric (or empty) so loom_down never probes /proc/junk.
         got = self.run_lookup("exit 1", "exit 0", 'echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"')
         self.assertEqual(got, "")
+    def test_is_loom_entry_rejects_a_directory_named_loom_serve(self):
+        # python -m http.server ... --directory /tmp/loom-serve-reports is NOT a Loom server.
+        with tempfile.TemporaryDirectory() as d:
+            proc = Path(d) / "proc"; (proc / "100").mkdir(parents=True)
+            (proc / "100" / "comm").write_text("python3\n")
+            (proc / "100" / "cmdline").write_bytes(
+                b"python3\0-m\0http.server\034567\0--directory\0/tmp/loom-serve-reports\0")
+            script = function_source("is_loom_entry") + "\nis_loom_entry 100\n"
+            env = dict(os.environ, PROC_ROOT=str(proc))
+            r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=30)
+            self.assertNotEqual(r.returncode, 0)
+
+    def test_is_loom_entry_accepts_native_and_wrapper(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = Path(d) / "proc"
+            for pid, comm, cmd in (("101", "loom-serve", b"/opt/loom/loom-serve\0--model\0m\0"),
+                                   ("102", "python3", b"python3\0/opt/loom/loom-serve\0--model\0m\0")):
+                (proc / pid).mkdir(parents=True)
+                (proc / pid / "comm").write_text(comm + "\n")
+                (proc / pid / "cmdline").write_bytes(cmd)
+            script = function_source("is_loom_entry") + "\nis_loom_entry 101 && is_loom_entry 102\n"
+            env = dict(os.environ, PROC_ROOT=str(proc))
+            r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":
