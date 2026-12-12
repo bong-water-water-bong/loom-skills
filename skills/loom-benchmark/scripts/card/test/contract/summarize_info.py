@@ -170,7 +170,7 @@ def metric_applies(key, kind, feats, sessions):
     if key == "spec_acceptance":
         return drafts(feats)
     native = value(feats, "context").get("native")
-    measured = {k for s in sessions for k, m in s["metrics"].items() if m.get("loom") is not None}
+    measured = {k for s in sessions for k, m in (s.get("metrics") or {}).items() if m.get("loom") is not None}
     refused = {k for s in sessions for k, n in (s.get("over_context") or {}).items() if native and n and n > native}
     return key not in refused - measured
 
@@ -182,7 +182,7 @@ def headline(card, devlab=False):
     out = {}
     for i, s in enumerate(card["performance"]["sessions"]):
         dl = card["sources"][s["source"]]["kind"] == "devlab"
-        for k, m in s["metrics"].items():
+        for k, m in (s.get("metrics") or {}).items():
             if (dl and k in TIMED) if devlab else (not dl or k not in TIMED):
                 out[k] = (m, i)
     return out

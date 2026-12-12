@@ -1151,9 +1151,13 @@ def report_gpu(L, info, facts, g, here, h, single):
                      "value being the median of its samples" + (f" ({', '.join(f'{k}: {c}' for k, c in sm.items())} per session)" if sm else "") + ".")
         if s.get("commands"):
             L += ["- Commands:", "", "```bash", *s["commands"], "```"]
+        session_metrics = s.get("metrics") or {}      # a session with no metrics measured nothing (BACKLOG 12-11)
+        if not session_metrics:
+            L += ["", "No metrics recorded: the session was refused before it measured a row.", ""]
+            continue
         L += ["", "| metric | engine | runs | value |", "|---|---|---|---|"]
         order = [x for x, _ in METRICS]
-        for k, m in sorted(s["metrics"].items(), key=lambda kv: (order.index(kv[0]) if kv[0] in labels else len(order), kv[0])):
+        for k, m in sorted(session_metrics.items(), key=lambda kv: (order.index(kv[0]) if kv[0] in labels else len(order), kv[0])):
             for eng, v, runs in (("Loom", m.get("loom"), m.get("loom_runs")), (base["name"], m.get("baseline"), m.get("baseline_runs"))):
                 if v is None and not runs:
                     continue
@@ -1179,7 +1183,7 @@ def report_gpu(L, info, facts, g, here, h, single):
             L += [f"- Differs from {base['name']}: {u}." for u in xb.get("differs") or []]
         L += ["", "| metric | runs | value |", "|---|---|---|"]
         order = [k for k, _ in METRICS]
-        for k, m in sorted(xs["metrics"].items(), key=lambda kv: (order.index(kv[0]) if kv[0] in labels else len(order), kv[0])):
+        for k, m in sorted((xs.get("metrics") or {}).items(), key=lambda kv: (order.index(kv[0]) if kv[0] in labels else len(order), kv[0])):
             L.append(f"| {labels.get(k, k)} | {', '.join(str(v) for v in m.get('baseline_runs') or []) or MISSING} | {num(k, m.get('baseline'))} |")
         L.append("")
     r = view.get("roofline")
