@@ -31,9 +31,21 @@ py=$bin/python
 waitflag=()   # LOOM_ACTIVE_WAIT=0: SDK 0.2 default-waits actively, so parking has to be asked for
 if [ "${LOOM_ACTIVE_WAIT:-1}" = 0 ] && "$bin/loom-serve" --help 2>&1 | grep -q -- '--wait_mode'; then waitflag=(--wait_mode=blocking); fi
 state=${LOOM_SERVE_STATE:-$HOME/.cache/loom-serve}; mkdir -p "$state"   # NAME.pid / NAME.log / NAME.port live here
-# Listening sockets on $port: `ss` on Linux, `netstat -ano` (last column = Windows PID) elsewhere.
-listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
-owns_port() { if command -v ss >/dev/null; then listeners | grep -q "pid=$1,"; else listeners | grep -q " $(cat /proc/$1/winpid 2>/dev/null || echo $1)\$"; fi; }
+# Listening sockets on $port, in three dialects: `ss -ltnp` ("pid=NNN,"), Linux `netstat -ltnp` (row ends "NNN/python3"),
+# and Windows `netstat -ano -p tcp` (row ends " NNN", and says LISTENING not LISTEN). Probe the DIALECT, not the platform:
+# strixhalo has no `ss` and a Linux netstat, so the old "no ss means Windows" assumption matched nothing and every server
+# serve.sh started came back "answered but is not owned by pid" (exit 3) with the server up and /v1/status ready
+# (BACKLOG, gufo 12-11: netstat -ltnp shows "LISTEN 100583/python3", never a line ending in the pid).
+netstat_linux() { netstat -ltnp 2>/dev/null | tr -d '\r' | grep ":$port "; }
+netstat_windows() { netstat -ano -p tcp 2>/dev/null | tr -d '\r' | grep LISTENING | grep ":$port "; }
+have_netstat_linux() { netstat -ltnp >/dev/null 2>&1; }
+listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; elif have_netstat_linux; then netstat_linux; else netstat_windows; fi; }
+owns_port() {
+  if command -v ss >/dev/null; then listeners | grep -q "pid=$1,"
+  elif have_netstat_linux; then listeners | grep -q " $1/"
+  else listeners | grep -q " $(cat /proc/$1/winpid 2>/dev/null || echo $1)\$"
+  fi
+}
 if listeners >/dev/null; then echo "port $port busy:"; listeners; exit 1; fi
 # A package may declare how it must be served (llm_config.json "serve": {"args": [...], "committed_bytes": N}): e.g.
 # --pool_backing=fixed, which takes no --memory_bytes (it sizes its pools itself); memcheck then checks committed_bytes.
