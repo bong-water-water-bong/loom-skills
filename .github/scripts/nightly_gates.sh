@@ -124,10 +124,79 @@ else "$SV/serve.sh" "nightly-$slug" "$LOOM_PORT" amdgpu "$mem" "$pkg/model.json"
 curl -sf "$url/v1/models" >/dev/null || { echo "FAIL: loom-serve is not answering"; exit 1; }
 
 # 6. Gates (FORCE=1: a nightly verdict never reuses an earlier pass)
+# gates.out is the whole run's output, so one consumer that reads the file it is writing turns it into a feedback
+# loop: on 2026-12-09 that wrote 888 GB in 90 minutes on strixhalo and left /data five minutes from ENOSPC
+# (engine#4084). The cap is kernel-enforced (RLIMIT_FSIZE) and applies to the ONE process that writes gates.out --
+# a `cat` at the end of a pipe, not the gate run -- because the limit is per process and inherited: capping the whole
+# run also capped every file the gate writes, and the safetensors path legitimately writes files larger than 2 GiB
+# (vLLM's venv wheels on first use, and large-model shards pulled into the HF cache). Measured with stubs at a
+# 262,144-byte cap: a gate that writes its own 5,000,000-byte file keeps it whole (5,000,000 B, rc 0), a runaway
+# writer stops at exactly 262,144 B, and the gate's own rc passes through (0 and 42 both observed). A one-second
+# watchdog still kills the run's process group if anything grows the file past the cap another way. GATES_OUT_CAP is
+# in bytes; the default 2 GiB is far above any real run (a full-level gate writes a few MB).
+# bash's ulimit -f counts 1024-byte blocks (POSIX would say 512, which is why /1024 and not /512).
 step "gates LEVEL=$level"
-FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1
-rc=$?
-grep -h "^GATES" "$out/gates.out" || tail -20 "$out/gates.out"
+GATES_OUT_CAP=${GATES_OUT_CAP:-$((2 * 1024 * 1024 * 1024))}
+# `ulimit -f` takes 1024-byte blocks, so the kernel's limit is the cap ROUNDED DOWN to a block: with a cap that is not a
+# multiple of 1024 the log stops at GATES_OUT_CAP_EFF, which is below GATES_OUT_CAP, and the "reached its cap" line below
+# would never fire (review, coderabbit on this PR). One variable, used by the limit, the watchdog and both diagnostics.
+GATES_OUT_CAP_EFF=$(( (GATES_OUT_CAP / 1024) * 1024 ))
+# FORCE=1 reruns the gates, but a stale verdict left by an earlier run would still be copied into out/ if this run
+# dies before writing its own, so drop the previous ones first.
+rm -f "$bench"/gates.json "$bench"/gates_*.log "$out"/gates.json "$out"/gates_*.log "$out"/gates_cap.killed
+# The cap needs `setsid` and `ulimit -f`, which are POSIX. On Windows (git-bash, where the installation-and-resources job
+# runs `unittest discover`) `setsid` is absent and `ulimit -f` is inert, so the launch takes the uncapped branch and SAYS SO
+# in gates_cap.log: a cap that silently did nothing is the failure this whole change exists to prevent. The watchdog below
+# still runs there, so a runaway is killed even though nothing bounds the write in the kernel.
+GATES_OUT_CAP_WHY=""
+case "$(uname -s 2>/dev/null || echo unknown)" in
+  MINGW*|MSYS*|CYGWIN*|Windows_NT) GATES_OUT_CAP_WHY="this platform is not POSIX (no setsid/ulimit -f)" ;;
+  *) command -v setsid >/dev/null 2>&1 || GATES_OUT_CAP_WHY="setsid is not on PATH" ;;
+esac
+if [ -n "$GATES_OUT_CAP_WHY" ]; then
+  echo "== gates.out is UNBOUNDED in this run: $GATES_OUT_CAP_WHY, so neither RLIMIT_FSIZE nor the pipe cap can apply; the \
+one-second watchdog is the only guard and it kills the process group past $GATES_OUT_CAP_EFF bytes" | tee -a "$out/gates_cap.log"
+  ( env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1 ) &
+  gate_pid=$!
+else
+setsid bash -c '
+  cap_blocks=$1; log=$2; shift 2
+  ulimit -c 0                                  # no core dumps from the gate run either
+  "$@" 2>&1 | ( ulimit -f "$cap_blocks" || exit 1; ulimit -c 0; exec cat > "$log" )
+  exit ${PIPESTATUS[0]}                        # the GATE status, not the catcher status (no apostrophes: these
+                                               # words live inside a single-quoted bash -c, and one closes it)
+' _ "$(( GATES_OUT_CAP_EFF / 1024 ))" "$out/gates.out" \
+  env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" &
+gate_pid=$!
+fi
+(
+  while kill -0 "$gate_pid" 2>/dev/null; do
+    sleep 1
+    sz=$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)
+    if [ "${sz:-0}" -gt "$GATES_OUT_CAP_EFF" ]; then
+      kill -TERM -"$gate_pid" 2>/dev/null
+      sleep 2
+      kill -KILL -"$gate_pid" 2>/dev/null
+      : > "$out/gates_cap.killed"
+      break
+    fi
+  done
+) &
+cap_pid=$!
+wait "$gate_pid"; rc=$?
+kill "$cap_pid" 2>/dev/null; wait "$cap_pid" 2>/dev/null
+sz=$(stat -c %s "$out/gates.out" 2>/dev/null || echo 0)
+if [ -f "$out/gates_cap.killed" ]; then
+  echo "== gates.out passed its $GATES_OUT_CAP_EFF byte cap (${sz} B; GATES_OUT_CAP=$GATES_OUT_CAP, rounded down to \
+1024-byte blocks for RLIMIT_FSIZE), so the watchdog stopped the gate run (rc=$rc); the cap is GATES_OUT_CAP, not a gate \
+failure" | tee -a "$out/gates_cap.log"
+elif [ "${sz:-0}" -ge "$GATES_OUT_CAP_EFF" ]; then
+  # reached (and stopped by RLIMIT_FSIZE) but the watchdog never had to fire: report the size, not a stop we
+  # cannot attribute
+  echo "== gates.out reached its $GATES_OUT_CAP_EFF byte cap (${sz} B; GATES_OUT_CAP=$GATES_OUT_CAP, rounded down to \
+1024-byte blocks for RLIMIT_FSIZE) and the run ended (rc=$rc); the cap is GATES_OUT_CAP, not a gate failure" \
+    | tee -a "$out/gates_cap.log"
+fi
 cp "$bench"/gates.json "$bench"/gates_*.log "$out/" 2>/dev/null
 
 # 7. One summary for the workflow's table
