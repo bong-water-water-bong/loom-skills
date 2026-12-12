@@ -20,12 +20,40 @@ step() { echo "== $* ($(date +%T))"; }
 # line; loom_up starts that command again (same models, same --memory_bytes), updates serve.sh's
 # pid file and waits for registration. No-ops when no loom-serve owns the port (or without /proc).
 loom_port=${url##*:}; loom_port=${loom_port%%/*}
+
+# The pid listening on a TCP port, without assuming `ss` exists. `ss` is the fast path; netstat/lsof are the
+# fallbacks because the strixhalo image does not ship iproute2 (measured 2026-12-11: `ss: command not found`,
+# which made loom_down return 0 and the spec gate silently "restart" nothing -- engine#4087/BACKLOG line 14).
+listener_pid() {   # <port>
+  local port=$1 pid=""
+  if command -v ss >/dev/null; then
+    pid=$(ss -ltnpH "sport = :$port" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+  fi
+  if [ -z "$pid" ] && command -v netstat >/dev/null; then
+    pid=$(netstat -ltnp 2>/dev/null | awk -v p=":$port" '$1 ~ /^tcp/ && $4 ~ p"$" && $6 == "LISTEN" { split($7, a, "/"); print a[1]; exit }')
+  fi
+  if [ -z "$pid" ] && command -v lsof >/dev/null; then
+    pid=$(lsof -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1)
+  fi
+  case "$pid" in ''|*[!0-9]*) pid="";; esac   # a table or a "-" is not a pid
+  echo "$pid"
+}
+
+# Is this pid a loom-serve? The native binary says so in comm; a Python wrapper puts the script in argv[1], so
+# check the first two entry-point tokens for a basename `loom-serve` -- not any argument containing the string
+# (`python -m http.server --directory /tmp/loom-serve-reports` must not be killed).
+is_loom_entry() {   # <pid>
+  local root=${PROC_ROOT:-/proc} pid=$1
+  [ "$(cat "$root/$pid/comm" 2>/dev/null)" = loom-serve ] && return 0
+  tr '\0' '\n' < "$root/$pid/cmdline" 2>/dev/null | head -2 | grep -Eq '(^|/)loom-serve$'
+}
+
 # The preset the server on $url serves: LOOM_PRESET, else the --preset of the loom-serve listening on its port (Linux), else the
 # package's first preset. $ctx is THAT preset's context: the long golden prompts, the reference's slot and the context admission
 # probe must fit the served context (a device preset such as <first>-r9700 serves less than the first preset's).
 served_preset() {
   [ -n "${LOOM_PRESET:-}" ] && { echo "$LOOM_PRESET"; return 0; }
-  local pid; pid=$(ss -ltnpH "sport = :$loom_port" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+  local pid; pid=$(listener_pid "$loom_port")
   [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] && tr '\0' '\n' < "/proc/$pid/cmdline" | awk 'p {print; exit} /^--preset=/ {sub(/^--preset=/, ""); print; exit} /^--preset$/ {p = 1}'
   return 0
 }
@@ -48,8 +76,8 @@ loom_down() {
     sleep 1
     return 0
   fi
-  local pid; pid=$(ss -ltnpH "sport = :$loom_port" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
-  { [ -n "$pid" ] && [ "$(cat /proc/$pid/comm 2>/dev/null)" = loom-serve ]; } || return 0
+  local pid; pid=$(listener_pid "$loom_port")
+  { [ -n "$pid" ] && is_loom_entry "$pid"; } || return 0
   loom_cwd=$(readlink /proc/$pid/cwd); mapfile -d '' -t loom_argv < /proc/$pid/cmdline
   # the serve.sh name whose pid file holds this pid, so loom_up restarts under the same name (a stale
   # NAME.port from an earlier session on the same port would otherwise get it, and stop.sh NAME would miss it)
@@ -78,10 +106,8 @@ loom_up() {
     case "$st" in *fail*) echo "loom-serve registration failed on restart: $st"; return 1;; esac
     if [ -n "$st" ] && [ "$st" != none ] && ! echo "$st" | tr ',' '\n' | grep -qv '^ready$'; then
       # the pid that owns the port (not the launching subshell's): stop.sh reads it from the pid file
-      if command -v ss >/dev/null; then
-        pid=$(ss -ltnpH "sport = :$loom_port" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
-        echo "$pid" > "$state/$name.pid"
-      fi
+      pid=$(listener_pid "$loom_port")
+      [ -n "$pid" ] && echo "$pid" > "$state/$name.pid"
       # ready = registration; the weights load on the first request and every request is refused until then: wait for the first answer
       "$T" "$(dirname "${BASH_SOURCE[0]}")/wait_model.py" "$url" --wait 300 || { echo "loom-serve restarted but the model did not load"; return 1; }
       echo "[one model at a time] loom-serve back on :$loom_port (pid $pid)"; loom_argv=(); return 0
