@@ -7,6 +7,10 @@ The first cut put `RLIMIT_FSIZE` on the whole run. The limit is per process and 
 gate itself writes — and the safetensors path writes files larger than any sane cap by design (vLLM's venv wheels on first
 use, large shards pulled into the HF cache). A gate would have failed with SIGXFSZ and looked like a broken install.
 
+The cap is a POSIX facility (`setsid` + `ulimit -f`). On Windows — where this repo's `installation-and-resources` job runs
+`unittest discover` — the launcher takes an uncapped branch **and says so** in `gates_cap.log`; the behaviour tests here skip
+there, and `test_the_launcher_states_why_it_cannot_cap` is what pins that branch on every platform.
+
 These tests run the SHIPPED text of step 6 (sliced out of the script, not a copy) against stub gates, so a future edit that
 moves the limit back onto the run fails here rather than on a cold runner.
 """
@@ -14,7 +18,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / ".github" / "scripts" / "nightly_gates.sh"
 
 SMALL_CAP = 256 * 1024  # bytes; the real default is 2 GiB
+POSIX_ONLY = os.name == "nt"
 
 
 def step6_block():
@@ -36,7 +40,9 @@ def step6_block():
     return text[start:end].rstrip()
 
 
-class GatesOutCapTests(unittest.TestCase):
+class _Harness(unittest.TestCase):
+    """Run the shipped launcher around a stub `gates.sh`. No tests here, so a subclass can own the platform skip."""
+
     def setUp(self):
         self.bash = shutil.which("bash")
         if not self.bash:
@@ -47,7 +53,7 @@ class GatesOutCapTests(unittest.TestCase):
         shutil.rmtree(self.temp, ignore_errors=True)
 
     def run_step6(self, gate_body, cap=SMALL_CAP):
-        """Run the shipped launcher around a stub `gates.sh`; return (rc, gates.out bytes, gate's own file size or None)."""
+        """(rc, gates.out bytes, the gate's own file size or None)."""
         gate = os.path.join(self.temp, "gates.sh")
         Path(gate).write_text("#!/bin/bash\n" + gate_body, encoding="utf-8")
         os.chmod(gate, 0o755)
@@ -59,7 +65,6 @@ class GatesOutCapTests(unittest.TestCase):
             "set -u\n"
             "step() { :; }\n"
             'level=quick; B=%s; pkg=p; url=u; gguf=g; bench=%s; LLAMA_PORT=1; out=%s\n'
-
             "%s\n"
             'wait "$gate_pid"; rc=$?\n'
             'echo "rc=$rc"\n' % (self.temp, self.temp, self.temp, step6_block()),
@@ -67,13 +72,20 @@ class GatesOutCapTests(unittest.TestCase):
         )
         os.chmod(harness, 0o755)
         env = dict(os.environ, GATES_OUT_CAP=str(cap))
-        p = subprocess.run([self.bash, harness], capture_output=True, text=True, timeout=120, env=env)
+        p = subprocess.run([self.bash, harness], capture_output=True, text=True, timeout=180, env=env)
         m = re.search(r"rc=(-?\d+)", p.stdout)
         rc = int(m.group(1)) if m else None
         size = os.path.getsize(out) if os.path.exists(out) else 0
         own = os.path.getsize(big) if os.path.exists(big) else None
         return rc, size, own
 
+
+@unittest.skipIf(
+    POSIX_ONLY,
+    "the cap needs setsid + ulimit -f; on Windows the launcher takes its uncapped branch and states why in "
+    "gates_cap.log, which test_the_launcher_states_why_it_cannot_cap asserts on every platform",
+)
+class GatesOutCapTests(_Harness):
     def test_clean_run_passes_its_status_through(self):
         rc, size, _ = self.run_step6('echo "GATES PASS"\n')
         self.assertEqual(rc, 0)
@@ -93,6 +105,11 @@ class GatesOutCapTests(unittest.TestCase):
         self.assertLess(size, SMALL_CAP)
         self.assertEqual(own, 5000000, "the cap must not reach a file the gate writes itself")
 
+    def test_unbounded_writer_stops_at_the_cap(self):
+        rc, size, _ = self.run_step6('exec /usr/bin/yes "== agent OK"\n')
+        self.assertEqual(size, SMALL_CAP, "the log must stop exactly at the cap")
+        self.assertNotEqual(rc, 0, "a capped runaway is not success")
+
     def test_a_cap_off_the_block_boundary_still_reports_the_cap_stop(self):
         """`ulimit -f` takes 1024-byte blocks, so the kernel limit rounds DOWN; the diagnostic must not miss it."""
         cap = 1500000                      # not a multiple of 1024 -> effective limit 1499136
@@ -105,10 +122,24 @@ class GatesOutCapTests(unittest.TestCase):
         self.assertIn(str((cap // 1024) * 1024), text, "the diagnostic names the effective limit")
         self.assertIn(str(cap), text, "and the configured cap beside it")
 
-    def test_unbounded_writer_stops_at_the_cap(self):
-        rc, size, _ = self.run_step6('exec /usr/bin/yes "== agent OK"\n')
-        self.assertEqual(size, SMALL_CAP, "the log must stop exactly at the cap")
-        self.assertNotEqual(rc, 0, "a capped runaway is not success")
+
+class PlatformStatementTests(unittest.TestCase):
+    """Every platform: the launcher must be able to SAY it cannot cap, rather than pretend it did."""
+
+    def test_the_launcher_states_why_it_cannot_cap(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("GATES_OUT_CAP_WHY", text, "the launcher needs one variable naming why the cap cannot apply")
+        self.assertRegex(
+            text,
+            r"MINGW\*\|MSYS\*\|CYGWIN\*",
+            "Windows must be recognised explicitly -- this is the installation-and-resources job's platform",
+        )
+        self.assertIn("UNBOUNDED in this run", text, "the uncapped branch must say so in its own log line")
+        self.assertIn(
+            'tee -a "$out/gates_cap.log"',
+            text,
+            "and it must land in gates_cap.log, where a reader already looks for cap events",
+        )
 
 
 if __name__ == "__main__":

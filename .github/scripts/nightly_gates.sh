@@ -144,6 +144,21 @@ GATES_OUT_CAP_EFF=$(( (GATES_OUT_CAP / 1024) * 1024 ))
 # FORCE=1 reruns the gates, but a stale verdict left by an earlier run would still be copied into out/ if this run
 # dies before writing its own, so drop the previous ones first.
 rm -f "$bench"/gates.json "$bench"/gates_*.log "$out"/gates.json "$out"/gates_*.log "$out"/gates_cap.killed
+# The cap needs `setsid` and `ulimit -f`, which are POSIX. On Windows (git-bash, where the installation-and-resources job
+# runs `unittest discover`) `setsid` is absent and `ulimit -f` is inert, so the launch takes the uncapped branch and SAYS SO
+# in gates_cap.log: a cap that silently did nothing is the failure this whole change exists to prevent. The watchdog below
+# still runs there, so a runaway is killed even though nothing bounds the write in the kernel.
+GATES_OUT_CAP_WHY=""
+case "$(uname -s 2>/dev/null || echo unknown)" in
+  MINGW*|MSYS*|CYGWIN*|Windows_NT) GATES_OUT_CAP_WHY="this platform is not POSIX (no setsid/ulimit -f)" ;;
+  *) command -v setsid >/dev/null 2>&1 || GATES_OUT_CAP_WHY="setsid is not on PATH" ;;
+esac
+if [ -n "$GATES_OUT_CAP_WHY" ]; then
+  echo "== gates.out is UNBOUNDED in this run: $GATES_OUT_CAP_WHY, so neither RLIMIT_FSIZE nor the pipe cap can apply; the \
+one-second watchdog is the only guard and it kills the process group past $GATES_OUT_CAP_EFF bytes" | tee -a "$out/gates_cap.log"
+  ( env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" > "$out/gates.out" 2>&1 ) &
+  gate_pid=$!
+else
 setsid bash -c '
   cap_blocks=$1; log=$2; shift 2
   ulimit -c 0                                  # no core dumps from the gate run either
@@ -153,6 +168,7 @@ setsid bash -c '
 ' _ "$(( GATES_OUT_CAP_EFF / 1024 ))" "$out/gates.out" \
   env FORCE=1 LEVEL=$level "$B/gates.sh" "$pkg" "$url" "$gguf" "$bench" "$LLAMA_PORT" &
 gate_pid=$!
+fi
 (
   while kill -0 "$gate_pid" 2>/dev/null; do
     sleep 1
