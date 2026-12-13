@@ -1,12 +1,16 @@
-"""serve.sh must recognise its own server on EVERY netstat dialect, not just the one it assumed.
+"""Who owns a TCP port: one implementation for the kit, and every caller sources it.
 
-Backlog bug (gufo, 12-11): strixhalo has **no `ss`** and a **Linux `netstat`**. `listeners()` treated "no ss" as Windows and
-ran `netstat -ano -p tcp | grep LISTENING`, which on Linux returns nothing for a real listener (Linux says `LISTEN`, and the row
-ends `NNN/python3`). `owns_port()` then looked for a line ending ` NNN`, found none, and serve.sh exited 3 — "port N answered but
-is not owned by pid P (stale server?)" — for a server it had started itself, with `/v1/status` reporting ready.
+`scripts/port_owner.sh` exists because the kit asked this question in four places and got it wrong in three. serve.sh,
+loom-benchmark's llamacpp_server.sh and loom-demo-ui's start_ui.sh each carried
 
-These tests run the shipped `listeners()` / `owns_port()` (sliced out of `serve.sh`, not re-typed) against a stub `netstat` for
-each dialect, so the probe cannot regress to a platform guess.
+    listeners() { if command -v ss; then ss …; else netstat -ano -p tcp | grep LISTENING …; fi; }
+
+i.e. "no ss means Windows". The strixhalo image ships no iproute2, so the Windows branch ran on Linux and matched nothing while
+the port was demonstrably listening: measured 2026-12-12 with `python3 -m http.server` on :8803 — `netstat -ltnp` showed the row,
+that `listeners()` returned empty. loom-benchmark's `_lib.sh` had its own copy (`listener_pid`, #20) for the same reason.
+
+These tests run the SHIPPED helper against a stub `netstat` in each dialect, pin that it agrees with `_lib.sh`, and pin that the
+three callers source the helper instead of carrying a copy again.
 """
 import os
 import re
@@ -17,56 +21,52 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'skills/loom-setup/scripts/serve.sh'
+HELPER = ROOT / 'scripts/port_owner.sh'
+LIB = ROOT / 'skills/loom-benchmark/scripts/_lib.sh'
+CALLERS = [
+    ROOT / 'skills/loom-setup/scripts/serve.sh',
+    ROOT / 'skills/loom-benchmark/scripts/llamacpp_server.sh',
+    ROOT / 'skills/loom-demo-ui/start_ui.sh',
+]
 
 PORT = 48196
 PID = 4242
-
-# One row per dialect, exactly as each netstat prints it for a listener on $PORT owned by PID.
-LINUX_ROW = ('tcp        0      0 127.0.0.1:{port}      0.0.0.0:*               LISTEN      {pid}/python3     \n')
-WINDOWS_ROW = ('  TCP    127.0.0.1:{port}     0.0.0.0:0              LISTENING       {pid}\r\n')
+LINUX_ROW = 'tcp        0      0 127.0.0.1:{port}      0.0.0.0:*               LISTEN      {pid}/python3     \n'
+WINDOWS_ROW = '  TCP    127.0.0.1:{port}     0.0.0.0:0              LISTENING       {pid}\r\n'
 
 
-def functions():
-    """The shipped listener helpers, sliced out of serve.sh so the test cannot drift from the script."""
-    text = SOURCE.read_text(encoding='utf-8')
-    start = text.index('netstat_linux() {')
-    end = text.index('if listeners >/dev/null', start)
-    block = text[start:end]
-    # the slice ends on the blank line before the first use; keep only the function definitions
-    return block.rstrip()
+def function_body(text, name):
+    """`name`'s definition, sliced out of a script by name (the technique serve.sh's own step test already uses)."""
+    start = text.index('%s() {' % name)
+    end = text.index('\n}\n', start) + 3
+    return text[start:end]
 
 
 class Harness:
-    """Run a snippet with a PATH holding only the stubs a dialect needs."""
-
     def __init__(self, case):
         self.case = case
 
-    def run(self, own_netstat, snippet):
-        temp = tempfile.mkdtemp(prefix='serve-port-')
+    def run(self, netstat_body, snippet):
+        temp = tempfile.mkdtemp(prefix='port-owner-')
         self.case.addCleanup(shutil.rmtree, temp, ignore_errors=True)
         bindir = Path(temp, 'bin')
         bindir.mkdir()
         netstat = bindir / 'netstat'
-        netstat.write_text('#!/bin/sh\n' + own_netstat, encoding='utf-8')
+        netstat.write_text('#!/bin/sh\n' + netstat_body, encoding='utf-8')
         netstat.chmod(0o755)
-        # The helpers use only these, and a PATH holding nothing else is what makes "ss is absent" deterministic on a
-        # machine that has `ss` installed (CI's ubuntu runner does, this box does not -- which is the bug's own condition).
-        for tool in ('tr', 'grep', 'cat', 'printf'):
+        # A PATH holding only what the helper needs, so "ss is absent" is deterministic on a machine that has ss.
+        for tool in ('tr', 'grep', 'cat', 'awk', 'head', 'cut', 'sed', 'wc'):
             real = shutil.which(tool)
             if real:
                 (bindir / tool).symlink_to(real)
         script = Path(temp, 'probe.sh')
-        script.write_text(
-            '#!/bin/bash\nset -u\nport={port}\n{funcs}\n{snippet}\n'.format(port=PORT, funcs=functions(), snippet=snippet),
-            encoding='utf-8')
+        script.write_text('#!/bin/bash\nset -u\nport=%d\n. %s\n%s\n' % (PORT, HELPER, snippet), encoding='utf-8')
         script.chmod(0o755)
-        env = dict(os.environ, PATH=str(bindir))
-        return subprocess.run([shutil.which('bash'), str(script)], capture_output=True, text=True, timeout=30, env=env)
+        return subprocess.run([shutil.which('bash'), str(script)], capture_output=True, text=True, timeout=60,
+                              env=dict(os.environ, PATH=str(bindir)))
 
 
-class PortOwnership(unittest.TestCase):
+class HelperDialects(unittest.TestCase):
     def setUp(self):
         if os.name != 'posix' or not shutil.which('bash'):
             self.skipTest('POSIX shell fixture')
@@ -76,94 +76,65 @@ class PortOwnership(unittest.TestCase):
         """The reported failure: no ss, Linux netstat, a listener that IS ours."""
         linux = 'if [ "$1" = "-ltnp" ]; then printf %s; exit 0; fi; exit 1\n' % (
             "'" + LINUX_ROW.format(port=PORT, pid=PID) + "'")
-        out = self.h.run(linux, 'listeners; echo "---"; '
-                                'if owns_port %d; then echo OWNED; else echo NOT-OWNED; fi' % PID)
-        self.assertIn(':%d ' % PORT, out.stdout, 'listeners() must find the row on Linux netstat')
-        self.assertIn('OWNED', out.stdout, 'owns_port() must accept the "<pid>/<name>" dialect')
-        self.assertNotIn('NOT-OWNED', out.stdout)
-
-    def test_linux_dialect_rejects_a_foreign_pid(self):
-        linux = 'if [ "$1" = "-ltnp" ]; then printf %s; exit 0; fi; exit 1\n' % (
-            "'" + LINUX_ROW.format(port=PORT, pid=PID) + "'")
-        out = self.h.run(linux, 'if owns_port %d; then echo OWNED; else echo NOT-OWNED; fi' % (PID + 1))
-        self.assertIn('NOT-OWNED', out.stdout, 'a different pid must not be accepted')
+        out = self.h.run(linux, 'echo "pid=$(port_pid %d)"\necho "rows=$(port_listeners %d | wc -l)"' % (PORT, PORT))
+        self.assertIn('pid=%d' % PID, out.stdout, 'port_pid finds the "<pid>/<name>" dialect')
+        self.assertIn('rows=1', out.stdout, 'port_listeners returns the row')
 
     def test_windows_dialect_still_works(self):
-        """The dialect the old code assumed: `-ltnp` is refused, rows say LISTENING and end with the pid."""
-        windows = ('if [ "$1" = "-ltnp" ]; then exit 1; fi; '
-                   'printf %s; exit 0\n' % ("'" + WINDOWS_ROW.format(port=PORT, pid=PID) + "'"))
-        out = self.h.run(windows, 'listeners; echo "---"; '
-                                  'if owns_port %d; then echo OWNED; else echo NOT-OWNED; fi' % PID)
-        self.assertIn('OWNED', out.stdout, 'the Windows branch must survive the dialect probe')
+        windows = ('if [ "$1" = "-ltnp" ]; then exit 1; fi; printf %s; exit 0\n'
+                   % ("'" + WINDOWS_ROW.format(port=PORT, pid=PID) + "'"))
+        out = self.h.run(windows, 'echo "pid=$(port_pid %d)"' % PORT)
+        self.assertIn('pid=%d' % PID, out.stdout, 'the Windows dialect (LISTENING, pid last) still resolves')
 
-    def test_complete_absence_is_not_an_ownership_claim(self):
-        """Neither dialect yields a row: own nothing, rather than defaulting to "yes"."""
-        nothing = 'exit 1\n'
-        out = self.h.run(nothing, 'if owns_port %d; then echo OWNED; else echo NOT-OWNED; fi' % PID)
-        self.assertIn('NOT-OWNED', out.stdout)
+    def test_no_listener_is_empty_not_a_guess(self):
+        out = self.h.run('exit 1\n', 'echo "pid=[$(port_pid %d)]"' % PORT)
+        self.assertIn('pid=[]', out.stdout)
+
+    def test_a_foreign_pid_is_not_ours(self):
+        linux = 'if [ "$1" = "-ltnp" ]; then printf %s; exit 0; fi; exit 1\n' % (
+            "'" + LINUX_ROW.format(port=PORT, pid=PID) + "'")
+        out = self.h.run(linux, 'p=$(port_pid %d); [ "$p" = "%d" ] && echo OTHER || echo ok' % (PORT, PID + 1))
+        self.assertIn('ok', out.stdout)
 
 
-class AgreesWithTheKitHelper(unittest.TestCase):
-    """serve.sh's ownership test must agree with the kit's own `listener_pid()` (loom-benchmark/scripts/_lib.sh, merged in #20).
-
-    Same root cause fixed twice in one repo is how two answers to "who owns this port" appear; this pins that the two agree on
-    the same netstat output. `_lib.sh` cannot be sourced (it runs script-level code that needs `$url`), so the helper is sliced
-    out of it by name -- the same technique used for the serve.sh step, for the same reason.
-    """
+class AgreesWithTheKitLib(unittest.TestCase):
+    """`_lib.sh` keeps its own listener_pid() (#20); the two must never disagree about the same port."""
 
     def setUp(self):
         if os.name != 'posix' or not shutil.which('bash'):
             self.skipTest('POSIX shell fixture')
+        self.h = Harness(self)
 
-    def run_both(self, netstat_body):
-        import tempfile
-        temp = tempfile.mkdtemp(prefix='port-agree-')
-        self.addCleanup(shutil.rmtree, temp, ignore_errors=True)
-        bindir = Path(temp, 'bin'); bindir.mkdir()
-        (bindir / 'netstat').write_text('#!/bin/sh\n' + netstat_body, encoding='utf-8')
-        (bindir / 'netstat').chmod(0o755)
-        for tool in ('tr', 'grep', 'cat', 'awk', 'head', 'cut', 'sed'):
-            real = shutil.which(tool)
-            if real:
-                (bindir / tool).symlink_to(real)
-        lib = (ROOT / 'skills/loom-benchmark/scripts/_lib.sh').read_text(encoding='utf-8')
-        i = lib.index('listener_pid() {')
-        body = lib[i:lib.index('\n}\n', i) + 3]
-        script = Path(temp, 'both.sh')
-        script.write_text(
-            '#!/bin/bash\nset -u\nport=%d\n%s\n%s\n'
-            'echo "kit=$(listener_pid %d)"\n'
-            'echo "serve=$(listeners | grep -q \" %d/\" && echo %d || echo none)"\n'
-            % (PORT, functions(), body, PORT, PID, PID),
-            encoding='utf-8')
-        script.chmod(0o755)
-        out = subprocess.run([shutil.which('bash'), str(script)], capture_output=True, text=True, timeout=60,
-                             env=dict(os.environ, PATH=str(bindir)))
-        vals = dict(line.split('=', 1) for line in out.stdout.splitlines() if '=' in line)
-        return vals
-
-    def test_both_answer_the_same_pid_on_the_linux_dialect(self):
+    def test_same_pid_on_the_linux_dialect(self):
         linux = 'if [ "$1" = "-ltnp" ]; then printf %s; exit 0; fi; exit 1\n' % (
             "'" + LINUX_ROW.format(port=PORT, pid=PID) + "'")
-        vals = self.run_both(linux)
-        self.assertEqual(vals.get('kit'), str(PID), 'the kit helper finds the listener')
-        self.assertEqual(vals.get('serve'), str(PID), 'serve.sh agrees with it')
+        lib_body = function_body(LIB.read_text(encoding='utf-8'), 'listener_pid')
+        out = self.h.run(linux, '%s\necho "lib=$(listener_pid %d)"\necho "kit=$(port_pid %d)"' % (lib_body, PORT, PORT))
+        self.assertIn('lib=%d' % PID, out.stdout)
+        self.assertIn('kit=%d' % PID, out.stdout)
 
-    def test_both_answer_nothing_when_there_is_no_listener(self):
-        vals = self.run_both('exit 1\n')
-        self.assertIn(vals.get('kit'), ('', '0'), 'the kit helper finds nothing')
-        self.assertEqual(vals.get('serve'), 'none', 'and serve.sh does not claim the port')
+    def test_neither_claims_a_port_nobody_listens_on(self):
+        lib_body = function_body(LIB.read_text(encoding='utf-8'), 'listener_pid')
+        out = self.h.run('exit 1\n', '%s\necho "lib=[$(listener_pid %d)]"\necho "kit=[$(port_pid %d)]"' % (lib_body, PORT, PORT))
+        self.assertIn('lib=[]', out.stdout)
+        self.assertIn('kit=[]', out.stdout)
 
 
-class ScriptShape(unittest.TestCase):
-    """Source-level pins: the probe must be by dialect, and the failure it fixed must stay documented."""
+class CallersSourceTheHelper(unittest.TestCase):
+    """The drift this change exists to stop: a caller that carries its own copy of the dialect probe again."""
 
-    def test_probes_the_dialect_not_the_platform(self):
-        text = SOURCE.read_text(encoding='utf-8')
-        self.assertIn('have_netstat_linux', text, 'the dialect must be probed')
-        self.assertNotIn('else netstat -ano -p tcp', text.split('listeners()')[1].split('\n')[0],
-                         'listeners() must not fall back to Windows just because ss is missing')
-        self.assertRegex(text, r'(?s)netstat -ltnp.*grep ":\$port "', 'the Linux dialect must be selected explicitly')
+    def test_every_caller_sources_port_owner(self):
+        for path in CALLERS:
+            text = path.read_text(encoding='utf-8')
+            self.assertIn('scripts/port_owner.sh', text, f'{path.relative_to(ROOT)} must source the shared helper')
+            self.assertNotRegex(text, r'netstat -ano -p tcp[^\n]*LISTENING[^\n]*grep ":\$port "',
+                                f'{path.relative_to(ROOT)} must not carry its own dialect probe again')
+            self.assertRegex(text, r'port_listeners|port_pid', f'{path.relative_to(ROOT)} must use the helper functions')
+
+    def test_the_helper_defines_both_entry_points(self):
+        text = HELPER.read_text(encoding='utf-8')
+        for name in ('port_listeners', 'port_pid'):
+            self.assertIn('%s() {' % name, text, f'{name} is part of the helper\'s contract')
 
 
 if __name__ == '__main__':

@@ -28,7 +28,10 @@ fi
 gguf=$1; port=${2:-8130}; np=${3:-4}; per=${4:-8192}; mode=${5:-}
 case "$gguf" in /*|?:*) ;; *) gguf=$PWD/$gguf;; esac   # the server runs from LLAMACPP_DIR
 dir=${LLAMACPP_DIR:?set LLAMACPP_DIR to the unzipped llamacpp-rocm release}
-listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
+# Who owns $port: the kit's one implementation (scripts/port_owner.sh). The copy that used to live here treated "no ss"
+# as "Windows" and so matched nothing on an image without iproute2 (measured 2026-12-12).
+. "$(dirname "$0")/../../../scripts/port_owner.sh"
+listeners() { port_listeners "$port"; }
 if curl -s -m 2 localhost:$port/health >/dev/null 2>&1 || listeners >/dev/null; then
   echo "port $port is busy (another llama-server or loom-serve?)"; listeners || true; exit 1
 fi

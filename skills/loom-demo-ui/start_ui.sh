@@ -5,7 +5,10 @@
 port=${1:-8090}; venv=${2:-${UI_VENV:-$HOME/loom/.tools}}   # the tools venv created by loom-setup/install_loom.sh
 here=$(cd "$(dirname "$0")" && pwd)
 bin=$venv/bin; [ -d "$bin" ] || bin=$venv/Scripts   # Windows venvs use Scripts/
-listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
+# Who owns $port: the kit's one implementation (scripts/port_owner.sh). The copy that used to live here treated "no ss"
+# as "Windows" and so matched nothing on an image without iproute2 (measured 2026-12-12).
+. "$(dirname "$0")/../../../scripts/port_owner.sh"
+listeners() { port_listeners "$port"; }
 if listeners >/dev/null; then echo "port $port busy"; listeners; exit 1; fi
 LOOM_UI_UPSTREAMS=${LOOM_UI_UPSTREAMS:-gpu=http://127.0.0.1:8100,npu=http://127.0.0.1:8101} \
   nohup "$bin/uvicorn" --app-dir "$here/ui" server:app --host 127.0.0.1 --port $port > /tmp/loom-ui-$port.log 2>&1 &
