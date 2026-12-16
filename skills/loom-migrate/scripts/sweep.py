@@ -65,11 +65,38 @@ def classify(text):
     return {"class": f"{m['code']} {msg}", "code": m["code"], "msg": m["msg"], "at": f"{m['where']}:{m['line']}" if m["where"] else None}
 
 
-def program_files(model):
+def _path(node):
+    return node.get("path") if isinstance(node, dict) else node
+
+
+def _resolve(pkg, node):
+    """A card entry's on-disk path: `path` if present, else its `origin` (older cards use origin to point into the repo)."""
+    if isinstance(node, dict):
+        for key in ("path", "origin"):
+            p = node.get(key)
+            if isinstance(p, str) and p and os.path.exists(os.path.join(pkg, p)):
+                return p
+        return node.get("path") if isinstance(node.get("path"), str) else None
+    return node if isinstance(node, str) else None
+
+
+def _input_paths(pkg, node):
+    if isinstance(node, dict):
+        out = [_resolve(pkg, node)]
+        out.extend(_resolve(pkg, d) for d in node.get("data", []))
+    else:
+        out = [_resolve(pkg, node)]
+    return [p for p in out if isinstance(p, str)]
+
+
+def program_files(model, pkg=None):
     out = []
     for prog in model.get("programs", {}).values():
         for i in prog.get("inputs", []) + prog.get("libraries", []):
-            for p in ([i["path"], *i.get("data", [])] if isinstance(i, dict) else [i]):   # data inputs too: weight policies (head_weights.loom) sit at the package root
+            paths = _input_paths(pkg, i) if pkg is not None else (
+                [p for p in ([_path(i)] + [_path(d) for d in i.get("data", [])]) if isinstance(p, str)]
+                if isinstance(i, dict) else [i])
+            for p in paths:   # data inputs too: weight policies (head_weights.loom) sit at the package root
                 if p.endswith(".loom") and p not in out:
                     out.append(p)
     return out
@@ -93,8 +120,15 @@ def link_pkg(link, pkg, model):
             cfg = svc.get("config", {})
             for pname in svc.get("programs", []):
                 prog = model["programs"][pname]
-                inputs = [i["path"] if isinstance(i, dict) else i for i in prog.get("inputs", [])]
-                libs = prog.get("libraries", [])
+                inputs = [_resolve(pkg, i) for i in prog.get("inputs", [])]
+                inputs = [p for p in inputs if isinstance(p, str)]
+                libs = []
+                for l in prog.get("libraries", []):
+                    if isinstance(l, dict) and l.get("format") == "cxx":
+                        continue   # host C++ library: not a loom-link input
+                    lp = _resolve(pkg, l)
+                    if isinstance(lp, str) and lp.endswith(".loom"):
+                        libs.append(lp)
                 texts = "".join(read(os.path.join(pkg, p)) for p in inputs + libs)
                 roots = sorted(set(ROOTS.findall(texts)))
                 base = [f"--config={k}={str(v).lower() if isinstance(v, bool) else v}" for k, v in cfg.items()]
@@ -116,7 +150,7 @@ def check(opt, link, pkg, do_link):
         model = json.loads(read(os.path.join(pkg, "model.json")))
     except (OSError, ValueError) as e:
         return {"parse": [{"class": "MODEL_JSON", "msg": str(e), "file": "model.json"}], "link": [], "link_skipped": True}
-    files = program_files(model)
+    files = program_files(model, pkg)
     perr = parse_pkg(opt, pkg, files)
     res = {"files": len(files), "parse": perr, "link": [], "link_skipped": False}
     if do_link:

@@ -264,6 +264,40 @@ class Sweep(unittest.TestCase):
     def test_dotted_roots(self):
         self.assertEqual(sweep.ROOTS.findall("func.def public @qwen38.packet_capacity(%a: i32) {\ncommand.def public @go()"), ["qwen38.packet_capacity", "go"])
 
+    def test_dict_inputs_libraries_data_and_origin(self):
+        """Cards on disk use dict entries for data origins and cxx libraries; sweep must normalize them, not crash."""
+        pkg = self.fleet / "dicts"
+        (pkg / "program").mkdir(parents=True)
+        (pkg / "program/main.loom").write_text("func.def public @main() {\n}\n")
+        (pkg / "program/lib.loom").write_text("func.def public @lib() {\n}\n")
+        (pkg / "program/weights.loom").write_text("weights\n")
+        (pkg / "program/publish.cxx").write_text("// host C++ publisher\n")
+        (pkg / "program/service.loom").write_text("func.def public @svc() {\n}\n")  # only reachable through `origin`
+        card = {
+            "programs": {"source": {
+                "inputs": [
+                    {"path": "program/main.loom",
+                     "data": ["llm_config.json", {"path": "program/weights.loom", "origin": "@document/weights.loom"}]},
+                    {"path": "service.loom", "origin": "program/service.loom",
+                     "data": [{"path": "constants.safetensors", "origin": "program/constants.safetensors"}]},
+                ],
+                "libraries": [
+                    {"path": "program/lib.loom", "origin": "@document/program/lib.loom"},
+                    {"path": "program/publish.cxx", "format": "cxx", "data": ["program/publication.h"]},
+                ],
+            }},
+            "variants": {"v": {"services": {"s": {"programs": ["source"], "config": {}}}}},
+        }
+        (pkg / "model.json").write_text(json.dumps(card))
+        out = Path(self.tmp.name, "dicts.json")
+        rc = sweep.main(["--sdk", str(Path(self.tmp.name, "venv")), str(pkg), "--json", str(out), "--jobs", "1"])
+        self.assertEqual(rc, 0, out.read_text() if out.exists() else "")
+        d = json.loads(out.read_text())
+        self.assertEqual(d["totals"]["parse_failing"], 0)
+        self.assertEqual(d["totals"]["link_failing"], 0)
+        # main, lib, the origin-resolved service and the .loom data input are parsed; cxx/non-loom data are not
+        self.assertEqual(d["packages"]["dicts"]["files"], 4)
+
 
 class Wiring(unittest.TestCase):
     """loom-migrate is wired into the suite like the other skills; every version entry keeps the template's section list."""
