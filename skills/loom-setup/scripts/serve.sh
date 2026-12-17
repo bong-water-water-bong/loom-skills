@@ -31,9 +31,13 @@ py=$bin/python
 waitflag=()   # LOOM_ACTIVE_WAIT=0: SDK 0.2 default-waits actively, so parking has to be asked for
 if [ "${LOOM_ACTIVE_WAIT:-1}" = 0 ] && "$bin/loom-serve" --help 2>&1 | grep -q -- '--wait_mode'; then waitflag=(--wait_mode=blocking); fi
 state=${LOOM_SERVE_STATE:-$HOME/.cache/loom-serve}; mkdir -p "$state"   # NAME.pid / NAME.log / NAME.port live here
-# Listening sockets on $port: `ss` on Linux, `netstat -ano` (last column = Windows PID) elsewhere.
-listeners() { if command -v ss >/dev/null; then ss -ltnp | grep ":$port "; else netstat -ano -p tcp | tr -d '\r' | grep LISTENING | grep ":$port "; fi; }
-owns_port() { if command -v ss >/dev/null; then listeners | grep -q "pid=$1,"; else listeners | grep -q " $(cat /proc/$1/winpid 2>/dev/null || echo $1)\$"; fi; }
+# Who owns $port: one implementation for the kit, in scripts/port_owner.sh (sourceable, probed dialect by dialect). serve.sh
+# used to carry its own copy plus a "no ss means Windows" fallback, which returns nothing on an image without iproute2 while the
+# port is demonstrably listening (measured 2026-12-12: netstat -ltnp shows the row, the fallback says empty).
+# shellcheck source=../../../scripts/port_owner.sh
+. "$(dirname "$0")/../../../scripts/port_owner.sh"
+listeners() { port_listeners "$port"; }
+owns_port() { local pid; pid=$(port_pid "$port"); [ -n "$pid" ] && [ "$pid" = "$1" ]; }
 if listeners >/dev/null; then echo "port $port busy:"; listeners; exit 1; fi
 # A package may declare how it must be served (llm_config.json "serve": {"args": [...], "committed_bytes": N}): e.g.
 # --pool_backing=fixed, which takes no --memory_bytes (it sizes its pools itself); memcheck then checks committed_bytes.
