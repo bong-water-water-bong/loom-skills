@@ -6,6 +6,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -216,7 +217,10 @@ if "vector.constant " in t:
     sys.exit(1)
 """
 FAKE_LINK = """#!{py}
-import sys
+import json, os, sys
+if os.environ.get("FAKE_LINK_ARGS"):
+    with open(os.environ["FAKE_LINK_ARGS"], "a") as f:
+        f.write(json.dumps(sys.argv[1:]) + "\\n")
 if "--config=llm.pool=7" in sys.argv:
     sys.stderr.write("error [SYMBOL/013]: symbol '@llm.pool' has incompatible contract field 'range'\\n")
     sys.exit(1)
@@ -290,13 +294,24 @@ class Sweep(unittest.TestCase):
         }
         (pkg / "model.json").write_text(json.dumps(card))
         out = Path(self.tmp.name, "dicts.json")
-        rc = sweep.main(["--sdk", str(Path(self.tmp.name, "venv")), str(pkg), "--json", str(out), "--jobs", "1"])
+        argsfile = Path(self.tmp.name, "link-args.jsonl")
+        with mock.patch.dict(os.environ, {"FAKE_LINK_ARGS": str(argsfile)}):
+            rc = sweep.main(["--sdk", str(Path(self.tmp.name, "venv")), str(pkg), "--json", str(out), "--jobs", "1"])
         self.assertEqual(rc, 0, out.read_text() if out.exists() else "")
         d = json.loads(out.read_text())
         self.assertEqual(d["totals"]["parse_failing"], 0)
         self.assertEqual(d["totals"]["link_failing"], 0)
         # main, lib, the origin-resolved service and the .loom data input are parsed; cxx/non-loom data are not
         self.assertEqual(d["packages"]["dicts"]["files"], 4)
+        calls = [json.loads(line) for line in argsfile.read_text().splitlines()]
+        self.assertEqual(len(calls), 1)
+        argv = calls[0]
+        self.assertIn("program/service.loom", argv)
+        self.assertIn("--library=program/lib.loom", argv)
+        self.assertIn("--root=@svc", argv)
+        self.assertNotIn("program/publish.cxx", argv)
+        self.assertNotIn("--library=program/publish.cxx", argv)
+        self.assertFalse(any("constants.safetensors" in a for a in argv))
 
 
 class Wiring(unittest.TestCase):
