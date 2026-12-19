@@ -6,6 +6,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -216,7 +217,10 @@ if "vector.constant " in t:
     sys.exit(1)
 """
 FAKE_LINK = """#!{py}
-import sys
+import json, os, sys
+if os.environ.get("FAKE_LINK_ARGS"):
+    with open(os.environ["FAKE_LINK_ARGS"], "a") as f:
+        f.write(json.dumps(sys.argv[1:]) + "\\n")
 if "--config=llm.pool=7" in sys.argv:
     sys.stderr.write("error [SYMBOL/013]: symbol '@llm.pool' has incompatible contract field 'range'\\n")
     sys.exit(1)
@@ -263,6 +267,51 @@ class Sweep(unittest.TestCase):
 
     def test_dotted_roots(self):
         self.assertEqual(sweep.ROOTS.findall("func.def public @qwen38.packet_capacity(%a: i32) {\ncommand.def public @go()"), ["qwen38.packet_capacity", "go"])
+
+    def test_dict_inputs_libraries_data_and_origin(self):
+        """Cards on disk use dict entries for data origins and cxx libraries; sweep must normalize them, not crash."""
+        pkg = self.fleet / "dicts"
+        (pkg / "program").mkdir(parents=True)
+        (pkg / "program/main.loom").write_text("func.def public @main() {\n}\n")
+        (pkg / "program/lib.loom").write_text("func.def public @lib() {\n}\n")
+        (pkg / "program/weights.loom").write_text("weights\n")
+        (pkg / "program/publish.cxx").write_text("// host C++ publisher\n")
+        (pkg / "program/service.loom").write_text("func.def public @svc() {\n}\n")  # only reachable through `origin`
+        card = {
+            "programs": {"source": {
+                "inputs": [
+                    {"path": "program/main.loom",
+                     "data": ["llm_config.json", {"path": "program/weights.loom", "origin": "@document/weights.loom"}]},
+                    {"path": "service.loom", "origin": "program/service.loom",
+                     "data": [{"path": "constants.safetensors", "origin": "program/constants.safetensors"}]},
+                ],
+                "libraries": [
+                    {"path": "program/lib.loom", "origin": "@document/program/lib.loom"},
+                    {"path": "program/publish.cxx", "format": "cxx", "data": ["program/publication.h"]},
+                ],
+            }},
+            "variants": {"v": {"services": {"s": {"programs": ["source"], "config": {}}}}},
+        }
+        (pkg / "model.json").write_text(json.dumps(card))
+        out = Path(self.tmp.name, "dicts.json")
+        argsfile = Path(self.tmp.name, "link-args.jsonl")
+        with mock.patch.dict(os.environ, {"FAKE_LINK_ARGS": str(argsfile)}):
+            rc = sweep.main(["--sdk", str(Path(self.tmp.name, "venv")), str(pkg), "--json", str(out), "--jobs", "1"])
+        self.assertEqual(rc, 0, out.read_text() if out.exists() else "")
+        d = json.loads(out.read_text())
+        self.assertEqual(d["totals"]["parse_failing"], 0)
+        self.assertEqual(d["totals"]["link_failing"], 0)
+        # main, lib, the origin-resolved service and the .loom data input are parsed; cxx/non-loom data are not
+        self.assertEqual(d["packages"]["dicts"]["files"], 4)
+        calls = [json.loads(line) for line in argsfile.read_text().splitlines()]
+        self.assertEqual(len(calls), 1)
+        argv = calls[0]
+        self.assertIn("program/service.loom", argv)
+        self.assertIn("--library=program/lib.loom", argv)
+        self.assertIn("--root=@svc", argv)
+        self.assertNotIn("program/publish.cxx", argv)
+        self.assertNotIn("--library=program/publish.cxx", argv)
+        self.assertFalse(any("constants.safetensors" in a for a in argv))
 
 
 class Wiring(unittest.TestCase):
