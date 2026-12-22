@@ -617,6 +617,23 @@ class RepeatReference(unittest.TestCase):
         c = self.run_with(lambda n, **pen: self.fail("no reference ask"), rids=list(range(60)), loom=lambda **kw: "w1 ", plain="w1 ")
         self.assertEqual([ok for _, ok in c], [False])
 
+    def test_repeat_penalty_allows_two_token_baseline_slack(self):
+        """The repeat_penalty cut compares each engine's own baseline count; a near tie can make those baselines differ,
+        so a cut one token outside the +/-1 bar still passes. A reference that cuts 14..18 and a Loom that goes 21 -> 1
+        (cut 20) passes with the repeat bar (12..20); the reference is asked central, 0.75x, 1.25x and 2x in order."""
+        n = [0]
+
+        def llama(n_tokens, **pen):
+            if not pen:
+                return {}, [1] * 19, []
+            k = n[0] % 4
+            n[0] += 1
+            return {}, [1] * (5 if k == 1 else 1), []
+
+        c = self.run_with(llama, loom=lambda **kw: "w1 ", plain="w1 " * 21)
+        self.assertTrue(c and all(ok for _, ok in c), c)
+        self.assertTrue(any("bar 12..20" in name for name, _ in c), c)
+
     def test_pending_asks_every_value_once_then_returns(self):
         c = self.run_with(lambda n, **pen: ({"_pending": True}, [], []), loom=lambda **kw: self.fail("no Loom ask"))
         self.assertEqual(c, [])

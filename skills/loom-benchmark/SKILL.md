@@ -231,7 +231,8 @@ $T "$S/sampling_check.py" $P http://127.0.0.1:8160 --llama http://127.0.0.1:8130
   (llama.cpp is the oracle for their behaviour, not for every penalized token: no word-for-word penalized comparison).
   - **Repetition.** On a repetitive greedy completion, the cut is the drop in the count of the most repeated token from
     each engine's unpenalized to its penalized text, at presence / frequency 1.5 / 0.5, 1.5 / 1, 2 / 2 and repeat 1.5,
-    2, 3, 5. Loom's cut must lie within llama.cpp's own range at 0.75-1.25x each setting's strength, plus one token. At
+    2, 3, 5. Loom's cut must lie within llama.cpp's own range at 0.75-1.25x each setting's strength, plus one token
+    (plus two for repeat_penalty: its cut also carries the two engines' own unpenalized repeated-token counts). At
     least one presence / frequency setting must be informative (llama.cpp's weakest cut 2 tokens or more) and one
     discriminating (llama.cpp's cut at 2x strength outside the bar); otherwise the check fails. Loom's penalized greedy
     text reproduces at each setting. The completion is 48 tokens, 128 when the reply opens in a reasoning channel
