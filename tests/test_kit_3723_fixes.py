@@ -57,5 +57,59 @@ class PrependDummyPrefix(unittest.TestCase):
         self.assertEqual(raw, [0, 1, 3])   # server keeps the "▁" after the leading special token
 
 
+
+class Gemma3PostNormEps(unittest.TestCase):
+    """inspect_gguf.py gives Gemma 3 post_attention_norm/post_ffw_norm the model RMS eps, not gen_llm's 1e-8 default."""
+
+    def test_inspector_sets_gemma3_post_norm_eps_to_rms_eps(self):
+        import os
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "model.gguf").write_bytes(b"gguf")
+            # Minimal GGUF reader stub so this runs in the unit-test job (no gguf wheel).
+            (d / "gguf.py").write_text("""
+class _V:
+    def __init__(self, v): self.v = v
+    def contents(self): return self.v
+class _TT:
+    def __init__(self, name): self.name = name
+class _T:
+    def __init__(self, name, shape):
+        self.name = name; self.shape = shape; self.tensor_type = _TT("q8_0")
+class GGUFReader:
+    def __init__(self, path):
+        self.fields = {
+            "general.architecture": _V("gemma3"),
+            "gemma3.context_length": _V(128),
+            "gemma3.embedding_length": _V(256),
+            "gemma3.block_count": _V(2),
+            "gemma3.feed_forward_length": _V(512),
+            "gemma3.attention.head_count": _V(2),
+            "gemma3.attention.head_count_kv": _V(1),
+            "gemma3.attention.key_length": _V(128),
+            "gemma3.attention.layer_norm_rms_epsilon": _V(1e-6),
+            "gemma3.rope.freq_base": _V(10000.0),
+            "tokenizer.ggml.eos_token_id": _V(1),
+            "tokenizer.ggml.tokens": _V(["<eos>", "<end_of_turn>"]),
+        }
+        self.tensors = [
+            _T("token_embd.weight", [256, 32]),
+            _T("blk.0.post_attention_norm.weight", [256]),
+            _T("blk.0.post_ffw_norm.weight", [256]),
+        ]
+""")
+            env = dict(os.environ, PYTHONPATH=str(d))
+            r = subprocess.run([sys.executable, str(STARTER / "inspect_gguf.py"), str(d / "model.gguf"),
+                                str(d / "out.json")], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            cfg = json.loads((d / "out.json").read_text())
+            self.assertEqual(cfg["post_norms"], True)
+            self.assertEqual(cfg["post_norm_eps"], cfg["rms_eps"])
+            self.assertEqual(cfg["post_norm_eps"], 1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()
