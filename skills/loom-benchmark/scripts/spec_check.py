@@ -31,7 +31,7 @@ the same mixed-epoch effect consistency.py documents. With --pkg/--llama a greed
 puts both tokens in its top-10 within the near-tie rule (bench_common.near_tie); a sampled divergence passes when
 the same prompt's greedy pair is identical or a near-tie. Everything must still be deterministic.
 A reply of the drafting server with an invalid character (U+FFFD, a token that is no text) that the target's reply does not have fails, near-tie or not;
-so does one in both replies of a long_set request. The last character of a reply (its content, or its reasoning when it has none) cut at max_tokens
+so does one in both replies of a long_set request. A reply cut at max_tokens (16 or more) with no text and no tool call counts as invalid text. The last character of a reply (its content, or its reasoning when it has none) cut at max_tokens
 may be half of a multi-token character.
 """
 import json
@@ -122,7 +122,10 @@ def long_set(model, context):
 
 
 def invalid_text(r):
-    """An invalid character in a record's text (docstring above): its position, or None."""
+    """An invalid character in a record's text (docstring above): its position, or None. A reply cut at its token limit without any text or
+    tool call is invalid at 0: its tokens went to a header or a call that the reply parser withholds."""
+    if r.get("finish") == "length" and (r.get("n") or 0) >= 16 and not (r.get("reasoning") or r.get("content") or r.get("calls")):
+        return 0
     reasoning, content = r.get("reasoning") or "", r.get("content") or ""
     text = reasoning + content
     k = text.find("\ufffd")
@@ -297,7 +300,8 @@ def compare(a_path, b_path, metrics=None, pkg=None, llama=None):
         kx, ky = invalid_text(x), invalid_text(y)
         if ky is not None and (kx is None or x.get("long")):
             t = (y.get("reasoning") or "") + (y.get("content") or "")
-            print(f"INVALID request {y['i']}: the drafted reply has a token that is no text at char {ky}: {t[max(0, ky - 40):ky + 20]!r} (target: {'also' if kx is not None else 'clean'})")
+            what = f"has a token that is no text at char {ky}: {t[max(0, ky - 40):ky + 20]!r}" if t else f"is empty ({y['n']} tokens, no text, no tool call)"
+            print(f"INVALID request {y['i']}: the drafted reply {what} (target: {'also' if kx is not None else 'clean'})")
             bad += 1
             continue
         same = all(x[k] == y[k] for k in ("content", "reasoning", "calls", "n"))
