@@ -235,6 +235,10 @@ if arch in FFN_ACT:
 if arch == "gemma3":
     import math
     cfg["embed_scale"] = math.sqrt(H)
+    # Gemma 3's post_attention_norm / post_ffw_norm use the model RMS eps (llama.cpp build_norm default
+    # f_norm_rms_eps), not gen_llm.py's generic 1e-8 POST_EPS default: without this the first post-attention
+    # RMSNorm in layer 0 diverges and the compare gate fails on near-tie prompts (engine#3723 W1).
+    cfg["post_norm_eps"] = cfg["rms_eps"]
     if cfg["sliding_layers"]:
         cfg["rope_theta_swa"] = A("rope.freq_base_swa") or 10000.0
     if A("final_logit_softcapping"):
