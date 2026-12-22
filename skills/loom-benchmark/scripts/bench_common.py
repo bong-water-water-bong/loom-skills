@@ -29,6 +29,16 @@ if os.environ.get("LOOM_KIT"):
     sys.path.insert(0, os.path.abspath(os.environ["LOOM_KIT"]))
 import chat_probe  # noqa: E402
 
+# The call formats the starter's chat_probe.simulate renders. A package of another format (a kit's: atem, atem15, gemma4, harmony)
+# rendered with the starter's would get a generic prompt, not control.loom's: Package refuses to render it unless LOOM_KIT names the kit.
+STARTER_CALL_FORMATS = ("hermes", "qwen_xml", "glm", "json", "pythonic", "none")
+STARTER_PROBE = os.path.dirname(os.path.abspath(chat_probe.__file__)) == \
+    os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(HERE)), "loom-port-llm", "starter"))
+
+
+class KitRequired(RuntimeError):
+    """A package whose chat format only its kit's chat_probe renders, rendered without LOOM_KIT."""
+
 PROMPTS = [
     "What is the capital of France? Answer in one word.",
     "Write a Python function that returns the n-th Fibonacci number.",
@@ -182,7 +192,6 @@ def template_compare(T, chat, messages, tools=None, enable_thinking=None):
 
 class Package:
     def __init__(self, path):
-        from tokenizers import Tokenizer
         self.path = path
         self.cfg = json.load(open(os.path.join(path, "llm_config.json")))
         try:   # the starter's: llm_config.json names its files, the package holds them in parameter/ (a kit older than that: as written)
@@ -192,7 +201,16 @@ class Package:
             pass
         self.chat = self.cfg["chat"]
         self.model_id = self.cfg["model_id"]
+        from tokenizers import Tokenizer
         self.tok = no_dummy_prefix(Tokenizer.from_file(os.path.join(path, "tokenizer.json")))
+
+    def need_renderer(self):
+        """KitRequired when the chat_probe in use cannot render this package's chat format (a tokenizer-only user never asks)."""
+        fmt = self.chat.get("call_format")
+        if STARTER_PROBE and fmt is not None and fmt not in STARTER_CALL_FORMATS:
+            kit = ((self.cfg.get("generator") or {}).get("kit") or {}).get("example")
+            raise KitRequired(f"{self.path}: chat call_format {fmt!r} has no renderer in the starter's chat_probe; set LOOM_KIT to the "
+                              f"package's kit ({kit or 'the reference example that generated it'})")
 
     def default_request(self):
         """Extra request fields that make Loom answer as the chat template does when its own default differs: a
@@ -208,6 +226,7 @@ class Package:
 
     def render_messages(self, messages, tools=None, enable_thinking=None):
         """control.loom's rendering of a conversation (chat_begin + messages + chat_end)."""
+        self.need_renderer()
         return chat_probe.simulate(self.chat, messages, tools, gen=True, enable_thinking=enable_thinking)
 
     def template(self):
@@ -249,6 +268,7 @@ class Package:
         chat_probe.py defines raw_from_chat(chat, message, finished, thinking, prompt) overrides this;
         `prompt` is the rendered prompt when known (a format whose prompt can already open the
         reasoning channel, e.g. Gemma 4 after tool results, needs it)."""
+        self.need_renderer()
         c = self.chat
         if hasattr(chat_probe, "raw_from_chat"):
             try:

@@ -230,6 +230,83 @@ class AbRefs(unittest.TestCase):
             self.assertNotIn("prefill_capacity", old[2]["execution"])
             self.assertEqual(new[2]["execution"]["prefill_capacity"], 4096)
 
+class BenchChoices(unittest.TestCase):
+    """bench.* (choices.BENCH): a model node's benchmark setting, read by resolve.bench_settings and card_lib.prompts_2k, never part of a
+    build or a preset."""
+    def setUp(self):
+        self.dirs = []
+
+    def tearDown(self):
+        for d in self.dirs:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def root(self, nodes):
+        """A scratch checkout root whose skills/loom-kb is a scratch knowledge base with NODES."""
+        kb = kb_with(nodes)
+        root = tempfile.mkdtemp(prefix="root_bench_")
+        os.makedirs(os.path.join(root, "skills"))
+        os.symlink(kb, os.path.join(root, "skills", "loom-kb"))
+        self.dirs += [kb, root]
+        return root, kb
+
+    def test_registered_as_a_bench_choice(self):
+        c = choices.CHOICES["bench.prompts_2k"]
+        self.assertTrue(c.bench)
+        self.assertFalse(c.execution)
+        self.assertIsNone(c.env)
+        self.assertIsNone(c.legacy)
+
+    def test_model_node_sets_it_and_card_lib_reads_it(self):
+        node = {"match": {"slug": [SLUG]}, "choices": [{"set": {"bench.prompts_2k": 2}, "evidence": "test"}]}
+        root, kb = self.root({f"model/{SLUG}": node})
+        self.assertEqual(resolve.lint(kb), [])
+        self.assertEqual(resolve.bench_settings(SLUG, kb_root=kb)["bench.prompts_2k"], {"value": 2, "from": f"model/{SLUG}", "evidence": "test"})
+        self.assertEqual(resolve.bench_settings(SLUG, R9, kb)["bench.prompts_2k"]["value"], 2)   # no device named: every device
+        self.assertEqual(resolve.bench_settings("other", kb_root=kb), {})
+        # the node's count, whatever the decode rate; another model keeps the slow-model rule
+        self.assertEqual([card_lib.prompts_2k(v, slug=SLUG, root=root) for v in (None, 5, 50, 150)], [2, 2, 2, 2])
+        self.assertEqual([card_lib.prompts_2k(v, slug="other", root=root) for v in (None, 5, 50)], [None, 2, None])
+        self.assertEqual(card_lib.prompts_2k(50, root=root), None)
+        # not a generator input or a preset setting: the build's resolution and the device's execution never carry it
+        r = resolve.resolve(CFG, ("rdna3", "rdna4"), kb, slug=SLUG)
+        self.assertNotIn("bench.prompts_2k", r["choices"])
+        self.assertEqual(r["env"], resolve.resolve(CFG, ("rdna3", "rdna4"), self.root({})[1], slug=SLUG)["env"])
+        self.assertEqual(resolve.device_execution(CFG, R9, kb, slug=SLUG), {})
+        self.assertEqual(card_lib.scope_execution(SLUG, R9, root, cfg=CFG), {})
+
+    def test_a_device_rule_holds_on_that_device_only(self):
+        root, kb = self.root({f"model/{SLUG}": {"match": {"slug": [SLUG]}, "choices": [rule([STRIX], **{"bench.prompts_2k": 2})]}})
+        self.assertEqual(resolve.lint(kb), [])
+        self.assertEqual(resolve.bench_settings(SLUG, STRIX, kb)["bench.prompts_2k"]["value"], 2)
+        self.assertEqual(resolve.bench_settings(SLUG, R9, kb), {})
+        self.assertEqual(resolve.bench_settings(SLUG, kb_root=kb), {})   # no device: only an entry that names none
+        self.assertEqual([card_lib.prompts_2k(50, slug=SLUG, root=root, gpu=g) for g in (STRIX, R9, None)], [2, None, None])
+
+    def test_a_package_cannot_set_it(self):
+        with self.assertRaises(resolve.ResolveError):
+            resolve.resolve(dict(CFG, choices={"bench.prompts_2k": 2}), ("rdna3", "rdna4"), slug=SLUG)
+
+    def test_only_a_model_node_with_device_conditions(self):
+        _, kb = self.root({"arch/llm/dense/qwen3vl": {"match": {"arch": ["qwen3vl"]},
+                                                      "choices": [{"set": {"bench.prompts_2k": 2}, "evidence": "t"}]}})
+        self.assertTrue(any("bench choice" in e for e in resolve.lint(kb)))
+        _, kb = self.root({f"model/{SLUG}": {"match": {"slug": [SLUG]}, "choices": [
+            {"when": {"devices": [R9], "layers": 36}, "set": {"bench.prompts_2k": 2}, "evidence": "t"}]}})
+        self.assertTrue(any("bench choice" in e for e in resolve.lint(kb)))
+        _, kb = self.root({f"model/{SLUG}": {"match": {"slug": [SLUG]}, "choices": [{"set": {"bench.prompts_2k": "2"}, "evidence": "t"}]}})
+        self.assertTrue(resolve.lint(kb))   # an int choice
+        _, kb = self.root({f"model/{SLUG}": {"match": {"slug": [SLUG]}, "choices": [
+            rule([STRIX], **{"bench.prompts_2k": 2}), rule([STRIX, R9], **{"bench.prompts_2k": 3})]}})
+        self.assertTrue(any("set twice" in e for e in resolve.lint(kb)))
+        _, kb = self.root({f"model/{SLUG}": {"match": {"slug": [SLUG]}, "choices": [
+            rule([STRIX], **{"bench.prompts_2k": 2}), rule([R9], **{"bench.prompts_2k": 3})]}})
+        self.assertEqual(resolve.lint(kb), [])
+
+    def test_the_real_knowledge_base(self):
+        slug = "Muse-Glimmer-1.5-30B-UD-Q4_K_XL-loom"
+        self.assertEqual(card_lib.prompts_2k(30, slug=slug, gpu=STRIX), 2)
+        self.assertIsNone(card_lib.prompts_2k(30, slug=slug, gpu=R9))   # measured on Strix Halo only
+
 
 if __name__ == "__main__":
     unittest.main()

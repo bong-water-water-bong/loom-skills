@@ -33,6 +33,9 @@ build.py --slug, make_info.py's repo, fleet/<slug>) or cfg["slug"]; model_id com
 Execution choices (choices.py exec.*): serving settings of one device's preset in model.json, not generator inputs. resolve() leaves
 them out (a build's "resolved" block and programs are what they were); device_execution(cfg, device) resolves them for ONE device.
 
+Bench choices (choices.py bench.*): how one model's card rows are measured. Only a model node sets one, in an entry whose "when" names
+devices only (or none: every device); resolve() leaves them out; bench_settings(slug, device) reads them (card_lib.prompts_2k).
+
 Precedence, later wins: registry default < device family (device/<fam>) < device (device/<fam>/<dev>) < quant (quant/<fmt>)
 < arch root->leaf (arch/...) < facet (facet/<tag>) < model node (model/<slug>) < package override (cfg["choices"]). Two matching nodes at the same level (same
 depth for arch) setting one key to different values for one model is an error (ResolveError).
@@ -74,6 +77,11 @@ class ResolveError(Exception):
 def _is_exec(c):
     """An execution choice (exec.*): a registry without the attribute (an older choices.py) has none."""
     return bool(getattr(c, "execution", False))
+
+
+def _is_bench(c):
+    """A bench choice (bench.*): a registry without the attribute (an older choices.py) has none."""
+    return bool(getattr(c, "bench", False))
 
 
 def _load_choices(kb_root):
@@ -286,6 +294,7 @@ def validate_node(scope, node, ch):
         errs.append(str(e))
     if not isinstance(node.get("choices", []), list):
         return errs + [f"{scope}: choices must be a list"]
+    bench = {}   # bench key -> the device lists that set it (None: every device); two entries for one device: the last would win silently
     for i, ent in enumerate(node.get("choices", [])):
         w = f"{scope} choices[{i}]"
         if not isinstance(ent, dict) or not isinstance(ent.get("set"), dict) or not ent["set"]:
@@ -302,6 +311,13 @@ def validate_node(scope, node, ch):
             if c is None:
                 errs.append(f"{w}: unknown choice {k!r}")
                 continue
+            if _is_bench(c) and (not scope.startswith("model/") or set(ent.get("when") or {}) - {"devices"}):
+                errs.append(f"{w}: {k} is a bench choice: only a model node sets it, with no \"when\" but \"devices\"")
+            elif _is_bench(c):
+                devs = _as_list((ent.get("when") or {}).get("devices")) or None
+                if any(d is None or devs is None or set(d) & set(devs) for d in bench.get(k, [])):
+                    errs.append(f"{w}: {k} is set twice for one device")
+                bench.setdefault(k, []).append(devs)
             try:
                 c.check(v)
             except ValueError as e:
@@ -359,6 +375,29 @@ def device_execution(cfg, device, kb_root=None, draft=AUTO, slug=None):
     return {k: v for k, v in r["choices"].items() if _is_exec(ch.CHOICES[k])}
 
 
+def bench_settings(slug, device=None, kb_root=None):
+    """{key: {"value", "from", "evidence"}} of the bench choices (bench.*) the model node of SLUG sets on DEVICE (a device slug or family;
+    None: only an entry that names no device); empty when none does."""
+    ch = choices_module(kb_root)
+    idx = device_index(kb_root)
+    out = {}
+    for scope, node in load_scopes(kb_root):
+        if level_of(scope)[0] != LEVELS["model_node"] or slug not in _as_list((node.get("match") or {}).get("slug")):
+            continue
+        for ent in node.get("choices", []):
+            for k, v in (ent.get("set") or {}).items():
+                c = ch.CHOICES.get(k)
+                devs = (ent.get("when") or {}).get("devices")
+                if c is None or not _is_bench(c) or (devs and not (device and {device, idx.get(device, device)} & set(devs))):
+                    continue
+                out[k] = {"value": c.check(v), "from": scope, "evidence": ent.get("evidence", "")}
+    return out
+
+
+def _as_list(v):
+    return v if isinstance(v, list) else ([] if v is None else [v])
+
+
 def resolve_full(cfg, devices=("rdna3", "rdna4"), kb_root=None, draft=AUTO, kit=None, slug=None, execution=False):
     kb_root = os.path.abspath(kb_root or HERE)
     ch = choices_module(kb_root)
@@ -402,6 +441,8 @@ def resolve_full(cfg, devices=("rdna3", "rdna4"), kb_root=None, draft=AUTO, kit=
                 continue
             for k, v in ent["set"].items():
                 c = ch.CHOICES[k]
+                if _is_bench(c):
+                    continue   # how the card is measured: bench_settings()
                 if _is_exec(c) and not execution:
                     continue   # a serving setting of a device's preset: device_execution()
                 where = f"{scope} choices[{i}]"
@@ -415,6 +456,8 @@ def resolve_full(cfg, devices=("rdna3", "rdna4"), kb_root=None, draft=AUTO, kit=
         c = ch.CHOICES.get(k)
         if c is None:
             raise ResolveError(f"model choices: unknown choice {k!r}")
+        if _is_bench(c):
+            raise ResolveError(f"model choices: {k} is a bench choice: its model node (skills/loom-kb/model/<slug>) sets it")
         if _is_exec(c) and not execution:
             continue
         try:
