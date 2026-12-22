@@ -152,17 +152,18 @@ def label_of(setting):
     return ", ".join(f"{f.replace('_penalty', '')} {v}" for f, v in setting.items())
 
 
-def penalty_behavior(url, P, rids, ask_loom, plain_loom, settings, n, probs, ref="llama.cpp"):
+def penalty_behavior(url, P, rids, ask_loom, plain_loom, settings, n, probs, ref="llama.cpp", slack=1):
     """Do Loom's penalties cut repetition about as much as the reference's do? For each setting, the cut is the drop in the
     count of the most repeated token (`repetition`, first n tokens of the repetitive greedy completion) from the engine's own
     unpenalized text to its penalized text. The reference is also asked at STRENGTH_BAND times each setting's strength and at
     DOUBLED times it; Loom's cut passes when it lies inside the range of the reference's cuts across STRENGTH_BAND, widened by
-    one token (a near tie flips one position). -> (checks, informative settings, discriminating settings), or None while the
-    reference's answer is pending. Informative: the reference's weakest cut is 2 tokens or more (a dropped or sign-flipped
-    penalty, cut 0 or less, falls outside the bar). Discriminating: the reference's cut at DOUBLED times the strength falls
-    outside the bar (doubled penalties fail there). `ask_loom(**setting)` -> Loom's raw text; the central requests are the
-    ones earlier gates cached (n_probs `probs`). All of the reference's requests go out before any pending answer is read
-    (one deferred fill round)."""
+    `slack` tokens (default one: a near tie flips one position; repeat_penalty asks for two: that cut also carries the two
+    engines' own unpenalized repeated-token counts, which a near tie at the last repeated token can differ by up to two).
+    -> (checks, informative settings, discriminating settings), or None while the reference's answer is pending. Informative:
+    the reference's weakest cut is 2 tokens or more (a dropped or sign-flipped penalty, cut 0 or less, falls outside the bar).
+    Discriminating: the reference's cut at DOUBLED times the strength falls outside the bar (doubled penalties fail there).
+    `ask_loom(**setting)` -> Loom's raw text; the central requests are the ones earlier gates cached (n_probs `probs`). All of
+    the reference's requests go out before any pending answer is read (one deferred fill round)."""
     pr, pgen, _ = llama_greedy(url, rids, n, P, n_probs=0)
     asked = [[llama_greedy(url, rids, n, P, n_probs=probs if k == 1 else 0, **scaled(s, k))
               for k in (1,) + STRENGTH_BAND + (DOUBLED,)] for s in settings]
@@ -179,7 +180,7 @@ def penalty_behavior(url, P, rids, ask_loom, plain_loom, settings, n, probs, ref
     for s, row in zip(settings, asked):
         cuts = [ref0 - repetition(P, text(g), n) for _, g, _ in row]
         cuts, doubled = cuts[:-1], cuts[-1]
-        lo, hi = min(cuts) - 1, max(cuts) + 1
+        lo, hi = min(cuts) - slack, max(cuts) + slack
         r = repetition(P, ask_loom(**s), n)
         cut = loom0 - r
         if min(cuts) >= 2:
@@ -223,8 +224,10 @@ def repeat_reference(a, P, rids, ask_loom, plain_repeat):
         print(f"SKIP repeat_penalty cuts repetition: the prompt has {len(rids)} tokens (window {PENALTY_WINDOW})")
         return [("repeat_penalty changes a repetitive greedy completion", ask_loom(repeat_penalty=REPEAT_LADDER[0]) != plain_repeat)]
     probs = 20 if reference_identity(P.cfg) is None else 0   # the requests earlier gates cached
+    # Two-token slack: a repeat_penalty cut is measured against each engine's own unpenalized completion, whose
+    # most-repeated count a near tie at its final repeated token can shift by more than one.
     out = penalty_behavior(a.llama, P, rids, ask_loom, plain_repeat, [dict(repeat_penalty=v) for v in REPEAT_LADDER], n, probs,
-                           ref="reference")
+                           ref="reference", slack=2)
     if out is None:
         print("SKIP repeat_penalty cuts repetition: the reference's answer is pending")
         return []

@@ -973,7 +973,9 @@ def render_call(chat, call):
     # tojson: nested values spaced; `| string` of a scalar: Python's True/False/None (call_scalars_python)
     val = lambda v: v if isinstance(v, str) else py_value(v) if chat.get("call_scalars_python") and not isinstance(v, (dict, list)) \
         else json.dumps(v, ensure_ascii=False)
-    if chat["call_format"] == "qwen_xml":
+    # call_format "none" is a chat-only block (the template ignores tools), but control.loom still prints tool calls
+    # in an assistant history with its default tool-call format (format 0, the XML form below).
+    if chat["call_format"] in ("qwen_xml", "none", None):
         return ("<tool_call>\n<function=" + call["name"] + ">\n"
                 + "".join(f"<parameter={k}>\n{val(v)}\n</parameter>\n" for k, v in args.items())
                 + "</function>\n</tool_call>")

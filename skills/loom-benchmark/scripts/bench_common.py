@@ -135,10 +135,13 @@ def long_prompt(metric, nonce):
 
 def no_dummy_prefix(tok):
     """The tokenizer without a SentencePiece-style dummy prefix (Metaspace, prepend_scheme "first": a "▁" before
-    the first word of every encoded string). The gates encode a reply on its own; with the prefix its first word
-    becomes "▁The" where the model, continuing its prompt, generated "The" (a token-0 mismatch on every reply that
-    opens with a word). A rendered prompt opens with a special token, where "first" adds nothing, so prompts encode
-    as the server encodes them. Other tokenizers are returned unchanged."""
+    the first word of every encoded string; or a normalizer "Prepend" of "▁", as MiniCPM's tokenizer.json uses).
+    The gates encode a reply on its own; with the prefix its first word becomes "▁The" where the model, continuing
+    its prompt, generated "The" (a token-0 mismatch on every reply that opens with a word). A rendered prompt opens
+    with a special token, where Metaspace's "first" adds nothing, so prompts encode as the server encodes them.
+    A "Prepend" normalizer still puts its "▁" after the leading special token, where the server's tokenizer keeps it;
+    that tokenizer is therefore also kept for text that starts with a special token, and the no-prefix variant is
+    used for replies and plain text. Other tokenizers are returned unchanged."""
     from tokenizers import Tokenizer
     spec = json.loads(tok.to_str())
     pres = [spec.get("pre_tokenizer") or {}]
@@ -147,6 +150,31 @@ def no_dummy_prefix(tok):
     for p in pres:
         if p.get("type") == "Metaspace" and p.get("prepend_scheme") == "first":
             p["prepend_scheme"], changed = "never", True
+    norm = spec.get("normalizer") or {}
+    norms = [norm] + (norm.get("normalizers") or []) if norm.get("type") == "Sequence" else [norm]
+    prepend = any(n.get("type") == "Prepend" and n.get("prepend") == "\u2581" for n in norms)
+    if prepend:
+        def strip_prepend(n):
+            if not isinstance(n, dict):
+                return n
+            if n.get("type") == "Sequence":
+                return dict(n, normalizers=[strip_prepend(x) for x in n.get("normalizers") or []])
+            if n.get("type") == "Prepend" and n.get("prepend") == "\u2581":
+                return None
+            return n
+        stripped = dict(spec, normalizer=strip_prepend(spec.get("normalizer")))
+        if isinstance(stripped["normalizer"], dict) and stripped["normalizer"].get("type") == "Sequence":
+            stripped["normalizer"] = dict(stripped["normalizer"],
+                                           normalizers=[x for x in stripped["normalizer"].get("normalizers") or [] if x])
+        nodummy = Tokenizer.from_str(json.dumps(stripped))
+        specials = tuple(t.get("content", "") for t in spec.get("added_tokens") or [] if t.get("content"))
+        class _NoDummyPrefix:
+            def encode(self, text, *args, **kw):
+                t = tok if specials and text.startswith(specials) else nodummy
+                return t.encode(text, *args, **kw)
+            def __getattr__(self, name):
+                return getattr(tok, name)
+        return _NoDummyPrefix()
     return Tokenizer.from_str(json.dumps(spec)) if changed else tok
 
 
