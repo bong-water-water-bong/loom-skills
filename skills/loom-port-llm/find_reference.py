@@ -53,15 +53,20 @@ def primary(info):
     g = next((k for k in ("strix-halo", *devs) if k in devs and not devs[k].get("state")), None)
     return {**{k: v for k, v in info.items() if k != "devices"}, **(devs.get(g) or {})}
 # Keys inspect_gguf.py derives from the GGUF (or that name this package's own files): never taken from a reference.
+# RoPE keys come from THIS checkpoint (GGUF tensor rope_freqs.weight / metadata, or the official config.json via
+# inspect_gguf.py --config): a reference of another model must never supply them (engine#3723 W2c: a missing rope key
+# was taken from a Llama-3.2 reference).
+ROPE_KEYS = {"rope_theta", "rope_freq_factors", "rope_scaling", "rope_attn_factor", "rope_dims", "rope_freq_cut",
+             "rope_theta_swa", "rope_dims_swa", "rope_scaling_swa", "rope_type", "rope_freq_factors_source"}
 OWN = {"name", "gguf", "tensors", "model_id", "draft", "drafter", "assistant", "vision", "generator", "reference",
        "mtp", "hidden", "layers", "heads", "kv_heads", "kv_heads_global", "head_dim", "ffn", "vocab", "context_length", "rms_eps",
-       "rope_theta", "eos_id", "extra_eos_ids", "bos_id", "recurrent_layers", "kv_layers", "gdn", "moe",
-       "sliding_layers", "nope_layers", "global_layers", "nextn_layers", "mrope"}
+       "eos_id", "extra_eos_ids", "bos_id", "recurrent_layers", "kv_layers", "gdn", "moe",
+       "sliding_layers", "nope_layers", "global_layers", "nextn_layers", "mrope"} | ROPE_KEYS
 
 
 # What apply_example.sh never copies from an example's config into a port's: the port's own GGUF, tensor table and
 # name, and what names one package's files (model id, drafter, vision projector, build stamps).
-EXCLUDE = {"gguf", "tensors", "name", "model_id", "draft", "drafter", "assistant", "vision", "generator", "resolved", "reference"}
+EXCLUDE = {"gguf", "tensors", "name", "model_id", "draft", "drafter", "assistant", "vision", "generator", "resolved", "reference"} | ROPE_KEYS
 EXAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference", "examples.json")
 
 

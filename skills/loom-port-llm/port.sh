@@ -234,7 +234,22 @@ print(ex)" 2>/dev/null)
 fi
 
 step "2/6 inspect (chat block derived from the template and verified)"
-"$T" -I "$K/inspect_gguf.py" "$gguf" cfg.json 2>&1 | tee inspect.log | grep -v "^chat OK"
+# The authors' config.json: inspect_gguf.py takes rope_scaling longrope/llama3 factors from it when the GGUF has no
+# rope_freqs.weight tensor (the GGUF conversion dropped them; engine#3723 W2c). BASE_MODEL names the official repo.
+ocfg=""
+if [ -z "$catalog" ]; then
+  for cr in ${BASE_MODEL:-} "$repo" $tokrepos; do
+    [ -n "$cr" ] || continue
+    rm -rf "$work/ocfg"
+    if "$hf" download "$cr" config.json --local-dir "$work/ocfg" >/dev/null 2>&1 && [ -s "$work/ocfg/config.json" ]; then
+      ocfg=$work/ocfg/config.json
+      echo "official config: $cr/config.json (RoPE scaling factors the GGUF may lack)"
+      break
+    fi
+  done
+  [ -n "$ocfg" ] || echo "NOTE: no official config.json fetched from ${BASE_MODEL:-} "$repo" $tokrepos; RoPE scaling factors from the authors' config were not checked"
+fi
+"$T" -I "$K/inspect_gguf.py" "$gguf" cfg.json ${ocfg:+"$ocfg"} 2>&1 | tee inspect.log | grep -v "^chat OK"
 irc=${PIPESTATUS[0]}
 # The starter's coverage checks (formats, head_dim) don't apply to an example kit (gemma4: bf16, head_dim 512): its own
 # build and kernel tests decide, as after apply_example.sh + FROM=build.

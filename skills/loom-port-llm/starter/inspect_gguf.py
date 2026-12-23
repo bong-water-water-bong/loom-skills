@@ -4,7 +4,13 @@ chat template by chat_probe.py and verified against it (the printed OK/FAIL
 lines); a FAIL or a probe error means fill or fix it by hand. Architecture quirks (sliding layers, NoPE layers, output gate, post norms,
 embedding scale) must be checked against llama.cpp's src/models/<arch>.cpp.
 
-usage: python inspect_gguf.py MODEL.gguf OUT.json   (needs `pip install gguf`)
+usage: python inspect_gguf.py MODEL.gguf OUT.json [OFFICIAL_CONFIG.json]   (needs `pip install gguf`)
+
+OFFICIAL_CONFIG.json (the authors' config.json; or --config FILE / env OFFICIAL_CONFIG): when the GGUF carries no
+rope_freqs.weight tensor but the authors' config declares rope_scaling longrope/llama3, its factor table IS the
+model's RoPE (llama.cpp's converter would have written it as rope_freqs.weight): cfg["rope_freq_factors"] is taken
+from there and recorded in cfg["rope_freq_factors_source"]. A scaling Loom cannot express (longrope with
+short_factor != long_factor) stops with a message instead of being silently dropped.
 """
 import json
 import os
@@ -16,7 +22,70 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chat_probe  # noqa: E402
 import formats  # noqa: E402
 
-path, out = sys.argv[1], sys.argv[2]
+
+def official_rope_factors(hf_cfg, rope_dims):
+    """(factors, why) for a GGUF with no rope_freqs.weight tensor, from the official config.json's rope_scaling
+    (llama3 or longrope). None, why when the config declares no scaling this kit can take."""
+    import math
+    if not isinstance(hf_cfg, dict):
+        return None, "official config is not an object"
+    tc = hf_cfg.get("text_config") if isinstance(hf_cfg.get("text_config"), dict) else hf_cfg
+    rs = (tc or {}).get("rope_scaling") or hf_cfg.get("rope_scaling")
+    if not isinstance(rs, dict):
+        return None, "no rope_scaling in the official config"
+    kind = rs.get("rope_type") or rs.get("type")
+    n = int(rope_dims) // 2
+    if kind == "llama3":
+        th = float(rs.get("rope_theta") or (tc or {}).get("rope_theta") or hf_cfg.get("rope_theta"))
+        f = float(rs["factor"]); lo = float(rs["low_freq_factor"]); hi = float(rs["high_freq_factor"])
+        old = float(rs["original_max_position_embeddings"])
+        out = []
+        for j in range(n):
+            wavelen = 2 * math.pi * th ** (2 * j / int(rope_dims))
+            if wavelen < old / hi:
+                out.append(1.0)
+            elif wavelen > old / lo:
+                out.append(f)
+            else:
+                sm = (old / wavelen - lo) / (hi - lo)
+                out.append(1.0 / ((1 - sm) / f + sm))
+        return out, "llama3 rope_scaling from the official config"
+    if kind == "longrope":
+        short = rs.get("short_factor"); long = rs.get("long_factor")
+        if not (isinstance(short, list) and isinstance(long, list)):
+            return None, "longrope without short_factor/long_factor lists"
+        if len(short) != n or len(long) != n:
+            raise SystemExit(f"STOP: longrope factor tables are {len(short)}/{len(long)} entries, expected {n} "
+                             f"(rope_dims {rope_dims})")
+        if any(abs(a - b) > 1e-9 * max(1.0, abs(a), abs(b)) for a, b in zip(short, long)):
+            raise SystemExit(
+                "STOP: the official config's longrope short_factor != long_factor: Loom applies one factor table at "
+                f"all positions (original_max_position_embeddings {rs.get('original_max_position_embeddings')}) and the GGUF "
+                "carries no rope_freqs.weight tensor. Patch the reference GGUF with rope_freqs.weight = long_factor "
+                "(starter/add_rope_freqs.py) and pass long_factor as rope_freq_factors by hand")
+        return [float(x) for x in long], "longrope (short_factor == long_factor) from the official config"
+    return None, f"rope_scaling type {kind!r} is not converted by inspect_gguf.py"
+
+
+_args = sys.argv[1:]
+_hf_cfg_path = os.environ.get("OFFICIAL_CONFIG")
+if "--config" in _args:
+    i = _args.index("--config")
+    if i + 1 >= len(_args):
+        sys.exit("usage: inspect_gguf.py MODEL.gguf OUT.json [OFFICIAL_CONFIG.json]")
+    _hf_cfg_path = _args[i + 1]
+    _args = _args[:i] + _args[i + 2:]
+if len(_args) < 2:
+    sys.exit("usage: inspect_gguf.py MODEL.gguf OUT.json [OFFICIAL_CONFIG.json]")
+path, out = _args[0], _args[1]
+if len(_args) > 2 and _hf_cfg_path is None:
+    _hf_cfg_path = _args[2]
+_hf_config = None
+if _hf_cfg_path:
+    try:
+        _hf_config = json.load(open(_hf_cfg_path, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print("WARNING: official config unreadable:", _hf_cfg_path, e)
 r = gguf.GGUFReader(path)
 # A split GGUF (NAME-00001-of-0000N.gguf): metadata in the first part, tensors in every part
 _parts = formats.split_parts(path)
@@ -157,6 +226,21 @@ if arch != "gemma4":
     freqs = next((t.data for t in r.tensors if t.name == "rope_freqs.weight"), None)
     if freqs is not None and any(float(f) != 1.0 for f in freqs):
         cfg["rope_freq_factors"] = [float(f) for f in freqs]
+    elif freqs is None and _hf_config is not None:
+        # No rope_freqs.weight tensor: the authors' config may still declare the scaling (MiniCPM-V-4: longrope whose
+        # GGUF conversion dropped it); llama.cpp on this unpatched GGUF then runs plain RoPE, i.e. NOT the model.
+        _ff, _why = official_rope_factors(_hf_config, int(cfg.get("rope_dims") or head_dim))
+        if _ff is not None:
+            cfg["rope_freq_factors"] = _ff
+            cfg["rope_freq_factors_source"] = {"kind": "official_config", "rope_scaling": _why}
+            print(f"rope factors: {len(_ff)} from the official config ({_why}); the GGUF has no rope_freqs.weight "
+                  "(the llama.cpp reference for the gates must be the same GGUF patched with rope_freqs.weight, "
+                  "starter/add_rope_freqs.py)")
+        else:
+            print("WARNING: official config rope_scaling not converted to rope_freq_factors:", _why)
+    elif freqs is None:
+        print("NOTE: the GGUF has no rope_freqs.weight tensor; pass the authors' config.json (--config or OFFICIAL_CONFIG) "
+              "to take longrope/llama3 rope factors from it")
 # YaRN RoPE scaling (gen_llm.py yarn_constants; llama.cpp applies it whenever the GGUF says yarn: ext_factor 1, and
 # the attention factor that leaves mscale = 1 + 0.1 ln(factor) unless rope.scaling.yarn_log_multiplier is set).
 if A("rope.scaling.type") == "yarn" and (A("rope.scaling.factor") or 1.0) > 1.0:

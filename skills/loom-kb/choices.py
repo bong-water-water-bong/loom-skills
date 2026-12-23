@@ -1703,6 +1703,9 @@ NOT("draft/tune.py harness or its recorded result (the tuned drafting config is 
     "SPEC_CTX_MAX", "MEMORY_GIB")
 NOT("build input with a command-line twin: the drafting config of a package is llm_config drafter.* and the stamped draft block",
     "DRAFT", "DRAFTER", "DRAFT_DEPTH", "SPEC", "DRAFTER_REQUANT")
+NOT("build input path with a command-line twin (inspect_gguf.py's official config.json argument or 3rd positional): the authors' "
+    "config supplies the checkpoint's RoPE scaling factors, recorded in cfg (rope_freq_factors / rope_freq_factors_source), never a tuning knob",
+    "OFFICIAL_CONFIG")
 NOT("machine memory facts used to size context and pool in model.json (build.py memory_cap), not a model choice",
     "LOOM_MEMORY_CAP_GIB", "LOOM_RESERVED_GIB")
 NOT("checkpoint selection (the quantization is never a knob: plain Q4_K_M as on the cards)", "QUANT_TIER")
